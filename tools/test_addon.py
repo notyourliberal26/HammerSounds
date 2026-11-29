@@ -71,7 +71,9 @@ equipped = { [16] = 1001 }
 items = { [1001] = 5, [1002] = 15, [1003] = 2 }
 function GetInventoryItemID(_, s) return equipped[s] end
 C_Item = { GetItemInfoInstant = function(id) return id, 0, 0, 0, 0, 2, items[id] end }
-function PlaySoundFile(p) played[#played+1] = p; return true end
+stopped, handles = {}, 0
+function PlaySoundFile(p) played[#played+1] = p; handles = handles + 1; return true, handles end
+function StopSound(h) assert(type(h) == 'number'); stopped[#stopped+1] = h end
 function MuteSoundFile(i) muted[i] = true end
 function UnmuteSoundFile(i) muted[i] = nil end
 plate = nil
@@ -188,6 +190,24 @@ Advance(1); Cmd("crit off"); played = {}; Crit("CRITICAL"); assert(#played == 1 
 Advance(1); Cmd("brawl on"); played = {}; Crit("CRITICAL"); local n = 0; for _, p in ipairs(played) do if critset[p:match("([%w_]+)%.ogg$")] then n = n + 1 end end
 assert(n == 1, "brawl crit"); Advance(3); played = {}; Cmd("crit test"); assert(#played == 1); Cmd("crit"); Cmd("crit"); Cmd("crit zzz"); Cmd("brawl off"); Advance(3)
 plate = nil; Cmd("dust test"); Advance(0.3); assert(dust.shown and dust.parent == UIParent, "preview works with no target"); Advance(8); assert(not dust.shown)
+
+-- personal sounds: none installed, then mixed, only, off
+Cmd("personal"); Cmd("personal zzz"); Cmd("personal only"); Advance(1); played = {}; Hit(); assert(#played == 1, "only with none falls back"); Cmd("personal mix")
+local function Mine(p) return p:find("_Personal", 1, true) ~= nil end
+local function Tally() local m, b = 0, 0 for _, p in ipairs(played) do assert(p:find("^Interface"), p) if Mine(p) then m = m + 1 else b = b + 1 end end return m, b end
+for _, k in ipairs({ "hit", "fight", "crit" }) do for i = 1, 4 do HammerSoundsAPI.AddPersonal(k, "Interface\\AddOns\\HammerSounds_Personal\\Sounds\\" .. k .. i .. ".ogg", i == 1 and 7 or 0.5) end end
+HammerSoundsAPI.AddPersonal("bogus", "x", 1)
+Cmd("bonk"); Advance(1); played = {}; for i = 1, 40 do Hit(); Advance(0.3) end; local m, b = Tally(); assert(m == 0 and b == 40, "bonk mode stays bonks")
+Cmd("sounds all"); played = {}; for i = 1, 200 do Hit(); Advance(0.3) end; m, b = Tally(); assert(m > 5 and b > 100, "mix " .. m)
+Cmd("personal only"); played = {}; for i = 1, 20 do Hit(); Advance(0.3) end; m, b = Tally(); assert(b == 0 and m == 20, "only " .. b)
+Cmd("brawl on"); inCombat = true; Fire("PLAYER_REGEN_DISABLED"); played = {}; Advance(20); for i = 1, 10 do Crit("CRITICAL"); Advance(0.5) end
+m, b = Tally(); assert(b == 0 and m > 10, "brawl only " .. b)
+local longs = 0 for _, p in ipairs(played) do if p:find("fight1.ogg", 1, true) then longs = longs + 1 end end
+assert(longs >= 1 and longs <= 4, "long clips take turns: " .. longs)
+stopped = {}; HammerSoundsDB.x = nil; for i = 1, 30 do Hit(); Advance(0.25) end; inCombat = false; Fire("PLAYER_REGEN_ENABLED"); assert(#stopped >= 1, "long clips cut off")
+played = {}; Advance(6); assert(#played <= 4, "quiet after: " .. #played)
+Cmd("personal off"); Cmd("brawl test"); played = {}; Advance(6); m, b = Tally(); assert(m == 0 and b > 5, "off"); Cmd("personal on"); assert(HammerSoundsDB.personal == "mix")
+Cmd("help"); Cmd("brawl off"); Cmd("bonk"); Advance(3)
 
 -- rogue: dual daggers; melee off with a bow stays silent
 equipped = { [16] = 1002, [17] = 1002 }; Fire("PLAYER_EQUIPMENT_CHANGED"); Cmd("brawl on"); played = {}; Hit(); assert(#played >= 1, "dagger brawl")

@@ -113,6 +113,7 @@ local DEFAULTS = {
     crit = true,       -- special sounds for critical hits
     brawl = false,     -- cartoon bar fight sounds (Brawl.lua)
     dust = false,      -- dust cloud over your target (Brawl.lua)
+    personal = "mix",  -- sounds from HammerSounds_Personal: "mix", "only" or "off"
     dustSize = 1,      -- 0.3 to 4
     dustPlace = "target", -- "target" = on the nameplate, "screen" = mid-screen
 }
@@ -216,9 +217,77 @@ local function UpdateMute()
     end
 end
 
+---------------------------------------------------------------------------
+-- optional private sounds (a separate HammerSounds_Personal addon)
+---------------------------------------------------------------------------
+
+local LONG = 1.5            -- seconds; longer clips play one at a time per kind
+local personal = { hit = {}, fight = {}, crit = {} }
+local longSounds = {}       -- path -> seconds
+local voices = {}           -- kind -> the long clip playing now
+
+HammerSoundsAPI = {}
+-- kind is "hit", "fight" or "crit"; path is the full Interface\\AddOns\\... path.
+function HammerSoundsAPI.AddPersonal(kind, path, seconds)
+    local list = personal[kind]
+    if not list then return end
+    list[#list + 1] = path
+    if seconds and seconds > LONG then longSounds[path] = seconds end
+end
+
+function ns.PersonalCount()
+    return #personal.hit + #personal.fight + #personal.crit
+end
+
+-- The built-in list with your private sounds added, or just the private ones.
+local mixed = {}            -- built-in list -> { n = private count, list = combined }
+function ns.WithPersonal(kind, builtin)
+    local mine = personal[kind]
+    if db.personal == "off" or #mine == 0 then return builtin end
+    if db.personal == "only" then return mine end
+    local m = mixed[builtin]
+    if not m or m.n ~= #mine then
+        m = { n = #mine, list = {} }
+        for _, v in ipairs(builtin) do m.list[#m.list + 1] = v end
+        for _, v in ipairs(mine) do m.list[#m.list + 1] = v end
+        mixed[builtin] = m
+    end
+    return m.list
+end
+
+local function StopVoice(v, fade)
+    if v and v.handle and StopSound then pcall(StopSound, v.handle, fade) end
+end
+
+-- Plays a built-in file name or a full path. Returns false if it couldn't.
+function ns.PlayFile(item, kind)
+    local path = item:find("\\", 1, true) and item or (SOUND_DIR .. item)
+    local seconds = longSounds[path]
+    if seconds then
+        local v = voices[kind]
+        if v and GetTime() < v.ends then
+            -- let background clips finish; a new hit or crit cuts the old one off
+            if kind == "fight" then return true end
+            StopVoice(v, 100)
+        end
+    end
+    local ok, willPlay, handle = pcall(PlaySoundFile, path, db.channel)
+    if not ok or willPlay == false then return false end
+    if seconds then voices[kind] = { handle = handle, ends = GetTime() + seconds } end
+    return true
+end
+
+function ns.StopLong(fade)
+    for kind, v in pairs(voices) do
+        if GetTime() < v.ends then StopVoice(v, fade) end
+        voices[kind] = nil
+    end
+end
+
 local function CurrentSounds()
-    if db and db.soundSet == "bonk" then return BONKS end
-    return SOUNDS
+    if db.personal == "only" then return ns.WithPersonal("hit", SOUNDS) end
+    if db.soundSet == "bonk" then return BONKS end
+    return ns.WithPersonal("hit", SOUNDS)
 end
 
 -- Brawl.lua asks whether an equipped weapon type is switched on.
@@ -242,8 +311,7 @@ local function PlayHammer(force, crit)
     end
     lastIndex = i
 
-    local ok, willPlay = pcall(PlaySoundFile, SOUND_DIR .. list[i], db.channel)
-    if (not ok or willPlay == false) and not warnedPlay then
+    if not ns.PlayFile(list[i], "hit") and not warnedPlay then
         warnedPlay = true
         Print("couldn't play " .. list[i] .. ". Check the file is in the Sounds folder and restart WoW.")
     end
@@ -510,6 +578,22 @@ local function DustCommand(arg)
     PlateHint()
 end
 
+local function PersonalCommand(arg)
+    if arg == "on" then arg = "mix" end
+    if arg == "mix" or arg == "only" or arg == "off" then
+        db.personal = arg
+        ns.Brawl.Stop()
+        ns.Brawl.Check()
+    elseif arg and arg ~= "" then
+        Print("/hammer personal mix | only | off") return
+    end
+    if ns.PersonalCount() == 0 then
+        Print("no personal sounds installed (they live in a separate HammerSounds_Personal addon)") return
+    end
+    local how = { mix = "mixed in with the built-in sounds", only = "on their own", off = "off" }
+    Print(("%d personal sounds: %s"):format(ns.PersonalCount(), how[db.personal]))
+end
+
 local function CritCommand(arg)
     if arg == "test" then ns.Brawl.TestCrit() return end
     if arg == "on" or arg == "off" then db.crit = (arg == "on")
@@ -528,6 +612,7 @@ local function Help()
     print("   /hammer bonk         bonk sounds only")
     print("   /hammer sounds all   every sound   (/hammer sounds bonk = bonks)")
     print("   /hammer brawl on | off | test   cartoon bar fight: sounds + dust cloud")
+    if ns.PersonalCount() > 0 then print("   /hammer personal mix | only | off   your private sounds") end
     print("   /hammer crit on | off | test    special sounds for critical hits")
     print("   /hammer dust on | off | test | size <0.3-4> | target | screen")
     print("   /hammer mute         toggle muting the stock weapon hit sounds")
@@ -579,6 +664,8 @@ SlashCmdList["HAMMERSOUNDS"] = function(msg)
         end
     elseif cmd == "brawl" then
         BrawlCommand(arg)
+    elseif cmd == "personal" then
+        PersonalCommand(arg)
     elseif cmd == "crit" then
         CritCommand(arg)
     elseif cmd == "dust" then

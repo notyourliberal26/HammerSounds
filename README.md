@@ -103,6 +103,19 @@ On by default, with any sound set.
 
 With the dust cloud on, a crit also makes it swell and throw stars. If the game hides the crit flag from addons, crits sound like normal hits; `/hammer debug` shows what it reports.
 
+### Personal sounds
+
+HammerSounds can use private sounds from a separate addon folder named `HammerSounds_Personal`, which isn't part of this project. If it's installed:
+
+| Command | What it does |
+|---|---|
+| `/hammer personal` | Show how many are installed and how they're used |
+| `/hammer personal mix` | Mix them with the built-in sounds (default; `on` works too) |
+| `/hammer personal only` | Use only them |
+| `/hammer personal off` | Don't use them |
+
+In bonk mode, hits stay bonks unless you pick `only`. That addon lists `HammerSounds` under `## Dependencies` and registers each file with `HammerSoundsAPI.AddPersonal(kind, path, seconds)`, where `kind` is `"hit"`, `"fight"` or `"crit"`.
+
 ### Brawl mode
 
 Off by default. It starts when you enter combat and keeps going until combat ends. The sounds and the dust cloud can be used together or separately.

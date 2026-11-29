@@ -11,7 +11,6 @@ local addonName, ns = ...
 local Brawl = {}
 ns.Brawl = Brawl
 
-local SOUND_DIR = "Interface\\AddOns\\" .. addonName .. "\\Sounds\\"
 local TEX_DIR = "Interface\\AddOns\\" .. addonName .. "\\Textures\\"
 
 -- One of these plays on every hit.
@@ -68,9 +67,11 @@ local STEP = 0.07           -- cloud redraw step; low frame rate looks hand draw
 ---------------------------------------------------------------------------
 
 -- Draws through the whole list in random order before repeating anything.
-local function NewBag(list)
-    local bag, last = {}, nil
+local function NewBag(kind, builtin)
+    local bag, last, list = {}, nil, nil
     return function()
+        local now = ns.WithPersonal(kind, builtin)
+        if now ~= list then bag, list = {}, now end -- the mix changed
         if #bag == 0 then
             for i = 1, #list do bag[i] = list[i] end
         end
@@ -81,24 +82,24 @@ local function NewBag(list)
     end
 end
 
-local NextImpact = NewBag(IMPACTS)
-local NextChaos = NewBag(CHAOS)
-local NextCrit = NewBag(CRITS)
+local NextImpact = NewBag("hit", IMPACTS)
+local NextChaos = NewBag("fight", CHAOS)
+local NextCrit = NewBag("crit", CRITS)
 local combo, lastHit, lastBed, pending = 0, 0, 0, 0
 local generation = 0        -- bumped by Stop() so queued sounds are dropped
 
-local function Play(file)
-    pcall(PlaySoundFile, SOUND_DIR .. file, ns.db.channel)
+local function Play(file, kind)
+    ns.PlayFile(file, kind)
 end
 
-local function Queue(file, delay)
+local function Queue(file, delay, kind)
     if pending >= MAX_PENDING then return end
     pending = pending + 1
     local mine = generation
     C_Timer.After(delay, function()
         if mine ~= generation then return end
         pending = pending - 1
-        Play(file)
+        Play(file, kind)
     end)
 end
 
@@ -109,12 +110,12 @@ local function AmbientSounds()
     if now < nextAmbient then return end
     local heat = (now - lastHit > COMBO_WINDOW) and 0 or combo / COMBO_FULL
     nextAmbient = now + 0.75 - 0.25 * heat + math.random() * 0.45
-    if now - lastBed > BED_GAP then
+    if now - lastBed > BED_GAP and not (ns.db.personal == "only" and ns.PersonalCount() > 0) then
         lastBed = now
-        Queue("br_scuffle.ogg", 0.02)
+        Queue("br_scuffle.ogg", 0.02, "fight")
     end
-    if math.random() < 0.5 then Queue(NextImpact(), math.random() * 0.2) end
-    Queue(NextChaos(), 0.05 + math.random() * 0.3)
+    if math.random() < 0.5 then Queue(NextImpact(), math.random() * 0.2, "hit") end
+    Queue(NextChaos(), 0.05 + math.random() * 0.3, "fight")
 end
 
 local function HitSounds()
@@ -124,16 +125,16 @@ local function HitSounds()
     combo = math.min(combo + 1, COMBO_FULL)
     local heat = combo / COMBO_FULL
 
-    Play(NextImpact())
-    if now - lastBed > BED_GAP then
+    Play(NextImpact(), "hit")
+    if now - lastBed > BED_GAP and not (ns.db.personal == "only" and ns.PersonalCount() > 0) then
         lastBed = now
-        Queue("br_scuffle.ogg", 0.05)
+        Queue("br_scuffle.ogg", 0.05, "fight")
     end
     if math.random() < 0.35 + 0.5 * heat then
-        Queue(NextChaos(), 0.06 + math.random() * 0.2)
+        Queue(NextChaos(), 0.06 + math.random() * 0.2, "fight")
     end
     if math.random() < 0.55 * heat then
-        Queue(NextChaos(), 0.25 + math.random() * 0.3)
+        Queue(NextChaos(), 0.25 + math.random() * 0.3, "fight")
     end
 end
 
@@ -309,6 +310,7 @@ local function EndFight()
     fight:Cancel()
     fight = nil
     combo = 0
+    ns.StopLong(500)
     -- let the cloud fade instead of vanishing
     showUntil = math.min(showUntil, GetTime() + DUST_FADE)
 end
@@ -349,7 +351,7 @@ function Brawl.Hit(crit)
     end
     if crit then
         if ns.db.brawl then HitSounds() end
-        Play(NextCrit())
+        Play(NextCrit(), "crit")
         return true
     end
     if ns.db.brawl then HitSounds() return true end
@@ -362,7 +364,7 @@ function Brawl.EndFight() EndFight() end
 function Brawl.TestCrit()
     previewUntil = GetTime() + 1
     if ns.db.dust then CritDust() end
-    Play(NextCrit())
+    Play(NextCrit(), "crit")
 end
 
 local ticker
@@ -371,6 +373,7 @@ function Brawl.Stop()
     pending, combo, previewUntil = 0, 0, 0
     if ticker then ticker:Cancel() ticker = nil end
     EndFight()
+    ns.StopLong(150)
     HideDust()
 end
 
@@ -384,7 +387,7 @@ function Brawl.Test(which)
         local crit = swings % 4 == 0 and ns.db.crit
         if which ~= "dust" then
             HitSounds()
-            if crit then Play(NextCrit()) end
+            if crit then Play(NextCrit(), "crit") end
         end
         if which ~= "sounds" then
             if crit then CritDust() else HitDust() end
