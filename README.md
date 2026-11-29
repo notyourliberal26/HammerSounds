@@ -9,7 +9,8 @@ Made for **WoW Forever** (interface 16001). It also loads on Classic Era (11508)
 - Plays a random cartoon sound every time you land a hit, never the same sound twice in a row.
 - Works with **every weapon type**, plus unarmed. Each type can be switched on or off, and there's a one-command "all on" / "all off".
 - Mutes the game's own hit sound for whatever weapons you have equipped, so only the cartoon sound plays. When you swap weapons, the old type's sounds come back. Enemy NPC hits always sound normal.
-- Has two sound sets: **bonk mode** (the default, 15 bonks and boinks) and **all mode** (31 sounds, adding slide whistles, frying pans, horns and boings).
+- Has two sound sets: **bonk mode** (the default, 14 bonks and boinks) and **all mode** (29 sounds, adding slide whistles, frying pans, horns and boings).
+- Has an optional **brawl mode** that turns a fight into a cartoon bar brawl: an impact on every hit, chaos that piles up the longer you swing, and a rolling dust cloud with fists, boots and stars flying out of it. Off by default.
 - Saves your settings between sessions.
 
 ## Install
@@ -81,12 +82,32 @@ The addon checks your main hand, off hand and ranged slot. Melee swings play a s
 
 | Command | What it does |
 |---|---|
-| `/hammer bonk` | Bonks only (default, 15 sounds) |
+| `/hammer bonk` | Bonks only (default, 14 sounds) |
 | `/hammer sounds bonk` | Same as `/hammer bonk` |
-| `/hammer sounds all` | Every sound (31) |
+| `/hammer sounds all` | Every sound (29) |
 | `/hammer mute` | Toggle muting the game's own hit sounds for your equipped weapons |
 | `/hammer channel sfx` | Play through the Sound Effects volume (default) |
 | `/hammer channel master` | Play through the Master volume |
+
+### Brawl mode
+
+Off by default. The sounds and the dust cloud can be used together or separately.
+
+| Command | What it does |
+|---|---|
+| `/hammer brawl on` | Turn on the brawl sounds **and** the dust cloud |
+| `/hammer brawl off` | Turn both off and go back to normal sounds |
+| `/hammer brawl` | Flip brawl mode between on and off |
+| `/hammer brawl test` | Preview a few seconds of fighting |
+| `/hammer dust on` | Dust cloud on (works with the normal sounds too) |
+| `/hammer dust off` | Dust cloud off (brawl sounds only) |
+| `/hammer dust` | Flip the dust cloud between on and off |
+| `/hammer dust test` | Preview the dust cloud |
+| `/hammer dust size <0.5-2>` | Make the cloud smaller or bigger, e.g. `/hammer dust size 1.5` |
+| `/hammer dust target` | Pin the cloud to your target's nameplate (default) |
+| `/hammer dust screen` | Show the cloud in the middle of the screen |
+
+Pinning needs enemy nameplates turned on (press V). Without one, the cloud shows mid-screen.
 
 ### Troubleshooting
 
@@ -104,6 +125,10 @@ WoW Forever runs on the newer engine that blocks addons from reading the combat 
 - only counts hits while **you are auto-attacking** (tracked with `PLAYER_ENTER_COMBAT` / `PLAYER_LEAVE_COMBAT`) or just after you cast something,
 - reads your weapon types from the main hand, off hand and ranged slots with `C_Item.GetItemInfoInstant`, and checks them against your on/off settings,
 - has a short cooldown between sounds so a group hitting the same target doesn't spam it.
+
+### The dust cloud
+
+Addons can't place anything in the 3D world, so the cloud is a 2D drawing parented to your target's nameplate, hanging just below it. If the nameplate disappears or you switch targets, the cloud goes with it. It's redrawn about 14 times a second on purpose, so it looks hand drawn, and it costs nothing while hidden.
 
 On Classic Era, where the combat log is still open, it uses `COMBAT_LOG_EVENT_UNFILTERED` instead (swings, shots and physical abilities), which knows exactly whose hit it was.
 
@@ -148,9 +173,13 @@ Only ship sounds you have the rights to share.
 HammerSounds/
   HammerSounds.toc   addon manifest
   HammerSounds.lua   hit detection, weapon toggles, sound playback, slash commands
+  Brawl.lua          brawl mode: layered sounds and the dust cloud
   MuteList.lua       stock weapon hit sound file IDs to mute, per weapon type
-  Sounds/            31 .ogg files + README.txt with credits
+  Sounds/            35 .ogg files + README.txt with credits
+  Textures/          dust cloud, fists, boots and stars (.tga)
 tools/make_mutelist.py  regenerates MuteList.lua from the community listfile
+tools/make_brawl_assets.py  draws the textures and synthesizes the br_*.ogg sounds
+tools/test_addon.py  runs the addon in a real Lua engine against a mocked WoW API
 package.ps1          builds dist/HammerSounds-<version>.zip for CurseForge
 ```
 
@@ -164,7 +193,7 @@ This reads the version from `HammerSounds.toc` and writes `dist\HammerSounds-<ve
 
 ## Sound credits
 
-`squeak.ogg` is an original sound made for this addon. Every `fs_*.ogg` is a **CC0 (public domain)** sound from [freesound.org](https://freesound.org), trimmed and volume-matched. Attribution isn't required, but each creator is credited in [`HammerSounds/Sounds/README.txt`](HammerSounds/Sounds/README.txt).
+`squeak.ogg`, the `br_*.ogg` sounds and all the textures are original, made for this addon. Every `fs_*.ogg` is a **CC0 (public domain)** sound from [freesound.org](https://freesound.org), trimmed and volume-matched. Attribution isn't required, but each creator is credited in [`HammerSounds/Sounds/README.txt`](HammerSounds/Sounds/README.txt).
 
 ## Author
 

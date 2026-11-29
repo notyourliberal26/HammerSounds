@@ -21,7 +21,6 @@ local SOUNDS = {
     "fs_bonk_facklere.ogg",
     "fs_frying_pan.ogg",
     "fs_frying_pan2.ogg",
-    "fs_cartoon_slap.ogg",
     "fs_thud.ogg",
     -- slide whistles
     "fs_dizzy_whistle.ogg",
@@ -53,7 +52,6 @@ local BONKS = {
     "fs_vocal_boink.ogg",
     "fs_wood_tok.ogg",
     "fs_tonk.ogg",
-    "fs_kabong.ogg",
     "fs_trashcan.ogg",
 }
 
@@ -112,6 +110,10 @@ local DEFAULTS = {
     channel = "SFX",   -- SFX or Master
     debug = false,
     soundSet = "bonk", -- "bonk" = just the bonks, "all" = every sound
+    brawl = false,     -- cartoon bar fight sounds (Brawl.lua)
+    dust = false,      -- dust cloud over your target (Brawl.lua)
+    dustSize = 1,      -- 0.5 to 2
+    dustPlace = "target", -- "target" = on the nameplate, "screen" = mid-screen
 }
 
 local db
@@ -224,6 +226,7 @@ local function PlayHammer(force)
     local now = GetTime()
     if not force and now - lastPlay < MIN_GAP then return end
     lastPlay = now
+    if not force and ns.Brawl and ns.Brawl.Hit() then return end
 
     local i = math.random(#list)
     if #list > 1 and i == lastIndex then
@@ -333,6 +336,7 @@ f:SetScript("OnEvent", function(_, event, ...)
         if ... ~= addonName then return end
         HammerSoundsDB = HammerSoundsDB or {}
         db = HammerSoundsDB
+        ns.db = db
         for k, v in pairs(DEFAULTS) do
             if db[k] == nil then db[k] = v end
         end
@@ -405,8 +409,10 @@ local function Status()
     Print(("weapons on: %d of %d, equipped: %s (%s)"):format(
         CountWeaponsOn(), #WEAPONS, equippedNames ~= "" and equippedNames or "?",
         hasHammer and "plays sounds" or "no sounds"))
-    Print(("hit detection: %s, sounds: %s (%d)"):format(
-        ns.source or "?", db.soundSet == "bonk" and "bonks only" or "all", #CurrentSounds()))
+    Print(("hit detection: %s, sounds: %s"):format(ns.source or "?",
+        db.brawl and "brawl mode" or (db.soundSet == "bonk" and "bonks only" or "all")))
+    Print(("brawl mode %s, dust cloud %s (size %.1f, on %s)"):format(
+        OnOff(db.brawl), OnOff(db.dust), db.dustSize, db.dustPlace))
 end
 
 local function ListWeapons()
@@ -436,6 +442,50 @@ local function SetWeapon(w, arg)
     Print(w.name .. " " .. OnOff(value))
 end
 
+local function PlateHint()
+    if db.dust and db.dustPlace == "target" and C_CVar and C_CVar.GetCVarBool
+        and not C_CVar.GetCVarBool("nameplateShowEnemies") then
+        Print("enemy nameplates are off, so the cloud shows mid-screen. Press V to pin it to your target.")
+    end
+end
+
+local function BrawlCommand(arg)
+    if arg == "test" then ns.Brawl.Test() return end
+    if arg == "on" or arg == "off" then db.brawl = (arg == "on")
+    elseif not arg or arg == "" then db.brawl = not db.brawl
+    else Print("/hammer brawl on | off | test") return end
+    db.dust = db.brawl
+    ns.Brawl.Stop()
+    Print("brawl mode " .. OnOff(db.brawl) .. (db.brawl and " (sounds + dust cloud; /hammer dust off for sounds only)" or ""))
+    PlateHint()
+end
+
+local function DustCommand(arg)
+    local word, value = strsplit(" ", arg or "", 2)
+    if word == "test" then ns.Brawl.Test("dust") return end
+    if word == "size" then
+        local n = tonumber(value)
+        if not n then Print("/hammer dust size 0.5 to 2 (now " .. db.dustSize .. ")") return end
+        db.dustSize = math.max(0.5, math.min(2, n))
+        Print(("dust cloud size %.1f"):format(db.dustSize))
+        ns.Brawl.Test("dust")
+        return
+    end
+    if word == "target" or word == "screen" then
+        db.dustPlace = word
+        ns.Brawl.Stop()
+        Print("dust cloud shows " .. (word == "target" and "on your target" or "mid-screen"))
+        PlateHint()
+        return
+    end
+    if word == "on" or word == "off" then db.dust = (word == "on")
+    elseif word == "" then db.dust = not db.dust
+    else Print("/hammer dust on | off | test | size <0.5-2> | target | screen") return end
+    ns.Brawl.Stop()
+    Print("dust cloud " .. OnOff(db.dust))
+    PlateHint()
+end
+
 local function Help()
     Print("commands (also in README.md):")
     print("   /hammer              play a test sound + show status")
@@ -445,6 +495,8 @@ local function Help()
     print("   /hammer <type> [on|off]  e.g. /hammer dagger off, /hammer 2hsword on")
     print("   /hammer bonk         bonk sounds only")
     print("   /hammer sounds all   every sound   (/hammer sounds bonk = bonks)")
+    print("   /hammer brawl on | off | test   cartoon bar fight: sounds + dust cloud")
+    print("   /hammer dust on | off | test | size <0.5-2> | target | screen")
     print("   /hammer mute         toggle muting the stock weapon hit sounds")
     print("   /hammer channel sfx | master    /hammer debug    /hammer status")
 end
@@ -462,6 +514,7 @@ SlashCmdList["HAMMERSOUNDS"] = function(msg)
     elseif cmd == "on" or cmd == "off" then
         db.enabled = (cmd == "on")
         UpdateMute()
+        ns.Brawl.Stop()
         Print("now " .. OnOff(db.enabled))
     elseif cmd == "all" then
         if arg == "on" or arg == "off" then
@@ -490,6 +543,10 @@ SlashCmdList["HAMMERSOUNDS"] = function(msg)
             Print(set == "bonk" and "bonks only" or "playing every sound")
             PlayHammer(true)
         end
+    elseif cmd == "brawl" then
+        BrawlCommand(arg)
+    elseif cmd == "dust" then
+        DustCommand(arg)
     elseif cmd == "mute" then
         db.mute = not db.mute
         UpdateMute()

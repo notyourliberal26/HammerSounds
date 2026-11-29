@@ -1,0 +1,179 @@
+"""Runs the addon in a real Lua engine against a mocked WoW API.
+
+usage: python tools/test_addon.py
+Uses a lua54.dll via ctypes (Wireshark ships one; set LUA_DLL to use another).
+Lua 5.4 is not WoW's 5.1, so this also rejects 5.2+ only syntax by simple scan.
+"""
+import ctypes, os, re, sys
+
+root = os.path.dirname(os.path.dirname(os.path.abspath(__file__)))
+addon = os.path.join(root, "HammerSounds")
+dll = os.environ.get("LUA_DLL", r"C:\Program Files\Wireshark\lua54.dll")
+L = ctypes.CDLL(dll)
+P, C, I = ctypes.c_void_p, ctypes.c_char_p, ctypes.c_int
+L.luaL_newstate.restype = P
+L.luaL_openlibs.argtypes = [P]
+L.luaL_loadbufferx.argtypes = [P, C, ctypes.c_size_t, C, C]
+L.lua_pcallk.argtypes = [P, I, I, I, ctypes.c_ssize_t, P]
+L.lua_tolstring.argtypes = [P, I, P]
+L.lua_tolstring.restype = C
+L.lua_settop.argtypes = [P, I]
+
+
+def run(S, code, name):
+    b = code.encode("utf-8")
+    if L.luaL_loadbufferx(S, b, len(b), ("=" + name).encode(), None) or L.lua_pcallk(S, 0, 0, 0, 0, None):
+        msg = L.lua_tolstring(S, -1, None)
+        L.lua_settop(S, 0)
+        raise SystemExit("FAIL %s: %s" % (name, msg.decode("utf-8", "replace")))
+
+
+MOCK = r'''
+unpack = table.unpack
+now, played, printed, timers, muted = 100, {}, {}, {}, {}
+realprint = print
+function print(m) printed[#printed+1] = m end
+function GetTime() return now end
+function strsplit(d, s, n)
+  local a, b = s:find(d, 1, true)
+  if not a then return s end
+  return s:sub(1, a-1), s:sub(b+1)
+end
+strlower = string.lower
+function strtrim(s) return (s:gsub("^%s+", ""):gsub("%s+$", "")) end
+UIParent = {}
+SlashCmdList = {}
+frames = {}
+local function Region()
+  local r = { shown = true }
+  return setmetatable(r, { __index = function(_, k)
+    if k == "CreateTexture" then return function(self, _, layer) local t = Region(); t.layer = layer; t.owner = self
+      self.kids = self.kids or {}; self.kids[#self.kids+1] = t; return t end end
+    if k == "SetParent" then return function(self, p) if p == nil then error("nil parent") end self.parent = p end end
+    if k == "SetTexture" then return function(self, p) self.texture = p end end
+    if k == "SetAlpha" then return function(self, a) assert(a >= 0 and a <= 1, "alpha "..a) self.alpha = a end end
+    if k == "SetSize" then return function(self, w) assert(w > 0) self.w = w end end
+    if k == "SetRotation" then return function(self, r) assert(type(r) == "number") end end
+    if k == "Show" then return function(self) self.shown = true end end
+    if k == "Hide" then return function(self) self.shown = false end end
+    if k == "IsShown" then return function(self) return self.shown end end
+    if k == "SetScript" then return function(self, n, fn) self[n] = fn end end
+    if k == "RegisterEvent" then return function(self, e) assert(e ~= "COMBAT_LOG_EVENT_UNFILTERED", "forbidden") self.ev = self.ev or {}; self.ev[e] = true end end
+    if k == "RegisterUnitEvent" then return function(self, e) self.ev = self.ev or {}; self.ev[e] = true end end
+    if k == "UnregisterEvent" or k == "SetPoint" or k == "ClearAllPoints" or k == "SetDrawLayer" then return function() end end
+    if k == "IsForbidden" then return function() return false end end
+  end })
+end
+function CreateFrame(_, _, p) local f = Region(); f.parent = p; frames[#frames+1] = f; return f end
+SECRET = {}
+function issecretvalue(v) return v == SECRET end
+equipped = { [16] = 1001 }
+items = { [1001] = 5, [1002] = 15, [1003] = 2 }
+function GetInventoryItemID(_, s) return equipped[s] end
+C_Item = { GetItemInfoInstant = function(id) return id, 0, 0, 0, 0, 2, items[id] end }
+function PlaySoundFile(p) played[#played+1] = p; return true end
+function MuteSoundFile(i) muted[i] = true end
+function UnmuteSoundFile(i) muted[i] = nil end
+plate = nil
+C_NamePlate = { GetNamePlateForUnit = function(u) assert(u == "target"); return plate end }
+C_CVar = { GetCVarBool = function() return false end }
+C_Timer = {
+  After = function(d, fn) timers[#timers+1] = { at = now + d, fn = fn } end,
+  NewTicker = function(d, fn, n)
+    local t = { left = n, d = d, at = now + d, fn = fn }
+    function t:Cancel() self.dead = true end
+    timers[#timers+1] = t; return t
+  end }
+function Advance(sec)
+  local stop = now + sec
+  while now < stop do
+    now = now + 0.02
+    local list = timers; timers = {}
+    for _, t in ipairs(list) do
+      if not t.dead then
+        if now >= t.at then
+          t.fn()
+          if t.left then t.left = t.left - 1; t.at = now + t.d; if t.left > 0 and not t.dead then timers[#timers+1] = t end end
+        else timers[#timers+1] = t end
+      end
+    end
+    for _, f in ipairs(frames) do if f.OnUpdate and f.shown then f.OnUpdate(f, 0.02) end end
+  end
+end
+NewPlate = Region
+'''
+
+TESTS = r'''
+local ev = frames[1]
+local function Fire(e, ...) ev.OnEvent(ev, e, ...) end
+local function Hit(a) Fire("UNIT_COMBAT", "target", a or "WOUND", "", SECRET, 1) end
+local function Cmd(s) printed = {}; SlashCmdList.HAMMERSOUNDS(s) end
+local function Count(t) local n = 0 for _ in pairs(t) do n = n + 1 end return n end
+Fire("ADDON_LOADED", "HammerSounds"); Fire("PLAYER_ENTERING_WORLD"); Fire("PLAYER_ENTER_COMBAT")
+assert(HammerSoundsDB.brawl == false and HammerSoundsDB.dust == false, "brawl must start off")
+
+-- normal mode: exactly one sound, no dust
+Hit(); assert(#played == 1, "one bonk"); Advance(1); assert(#played == 1 and #frames == 1, "nothing extra when off")
+Hit("MISS"); assert(#played == 1, "miss is silent")
+assert(Count(muted) > 100, "mace muted")
+
+-- brawl on: layers and dust mid-screen
+Cmd("brawl on"); assert(HammerSoundsDB.brawl and HammerSoundsDB.dust)
+played = {}
+for i = 1, 12 do Hit(); Advance(0.5) end
+assert(#played > 16, "layers: " .. #played)
+local dust = frames[2]; assert(dust.shown and dust.parent == UIParent, "dust mid-screen without nameplate")
+Advance(4); assert(not dust.shown, "dust fades")
+
+-- rapid hits stay bounded
+played = {}
+for i = 1, 100 do Hit(); Advance(0.02) end
+assert(#played < 40, "spam bound: " .. #played)
+Advance(4)
+
+-- nameplate pin, target swap, plate loss
+plate = NewPlate(); Hit(); assert(dust.parent == plate, "pinned"); Advance(0.3); assert(dust.shown)
+local old = plate; plate = NewPlate(); Advance(0.1); assert(not dust.shown and dust.parent == UIParent, "swap drops cloud")
+Hit(); assert(dust.parent == plate); plate = nil; Advance(0.1); assert(not dust.shown, "lost plate hides")
+plate = NewPlate(); Advance(1); Cmd("dust screen"); Hit(); assert(dust.parent == UIParent, "screen mode"); Cmd("dust target")
+
+-- sounds only, dust only
+Advance(3); Cmd("dust off"); played = {}; Hit(); Advance(1); assert(#played > 0 and not dust.shown, "sounds only")
+Cmd("brawl off"); Cmd("dust on"); Advance(3); played = {}; Hit(); Advance(1); assert(#played == 1 and dust.shown, "dust + normal bonk")
+
+-- off stops everything that was queued
+Cmd("brawl on"); Advance(3); Hit(); Cmd("off"); played = {}; Advance(2); assert(#played == 0 and not dust.shown, "off is silent")
+assert(Count(muted) == 0, "off unmutes"); Cmd("on")
+
+-- size, tests, bad input, every documented command
+Cmd("dust size 9"); assert(HammerSoundsDB.dustSize == 2); Cmd("dust size 0"); assert(HammerSoundsDB.dustSize == 0.5)
+Cmd("dust size x"); Cmd("dust size"); assert(HammerSoundsDB.dustSize == 0.5)
+Cmd("brawl off"); played = {}; Cmd("brawl test"); Advance(6); assert(#played > 10 and not dust.shown, "test ends"); assert(not HammerSoundsDB.brawl)
+for _, c in ipairs({ "", "test", "status", "help", "weapons", "all on", "all off", "all", "dagger on", "dagger", "weapon bow off",
+  "weapon zzz", "bonk", "sounds all", "sounds bonk", "sounds", "mute", "mute", "channel master", "channel sfx", "debug", "debug",
+  "brawl", "brawl", "brawl zzz", "dust", "dust", "dust zzz", "dust test", "all on" }) do Cmd(c); assert(c == "test" or #printed > 0 or c == "dust test", "no reply: " .. c) end
+Advance(8)
+
+-- rogue: dual daggers; melee off with a bow stays silent
+equipped = { [16] = 1002, [17] = 1002 }; Fire("PLAYER_EQUIPMENT_CHANGED"); Cmd("brawl on"); played = {}; Hit(); assert(#played >= 1, "dagger brawl")
+Advance(3); Cmd("dagger off"); played = {}; Hit(); Advance(1); assert(#played == 0, "dagger off silent")
+realprint("ALL TESTS PASSED")
+'''
+
+S = L.luaL_newstate()
+L.luaL_openlibs(S)
+run(S, MOCK, "mock")
+toc = [l.strip() for l in open(os.path.join(addon, "HammerSounds.toc"), encoding="utf-8")]
+files = [l for l in toc if l and not l.startswith("#")]
+for f in files:
+    src = open(os.path.join(addon, f), encoding="utf-8").read()
+    bare = re.sub(r'"(?:\\.|[^"\\\n])*"', '""', re.sub(r"--[^\n]*", "", src))
+    bad = re.search(r"\bgoto\b|//|<<|>>|[&~](?!=)", bare)
+    if bad:
+        raise SystemExit("FAIL %s: not Lua 5.1: %r" % (f, bad.group(0)))
+    for snd in re.findall(r'"([\w]+\.(?:ogg|mp3))"', src):
+        if not os.path.exists(os.path.join(addon, "Sounds", snd)):
+            raise SystemExit("FAIL %s: missing sound %s" % (f, snd))
+    # each file is a chunk called with (addonName, ns)
+    run(S, "NS = NS or {}; (function(...) " + src + "\nend)('HammerSounds', NS)", f)
+run(S, TESTS, "tests")
