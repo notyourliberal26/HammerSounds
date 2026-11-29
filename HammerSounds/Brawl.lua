@@ -47,6 +47,12 @@ local BED_GAP = 1.4         -- seconds between background scuffles
 local MAX_PENDING = 4       -- layered sounds allowed to be queued at once
 local DUST_HOLD = 1.3       -- seconds the cloud lingers after your last hit
 local DUST_FADE = 0.45
+local DROP = 215            -- how far the cloud's middle sits below the nameplate
+-- The pile of puffs, tall enough to hide a whole character: x, y, size.
+local PUFFS = {
+    { 0, 0, 290 }, { -78, 92, 190 }, { 74, 98, 195 }, { 0, 142, 175 },
+    { -92, -88, 205 }, { 92, -92, 205 }, { 0, -128, 200 }, { -112, 2, 175 }, { 112, 4, 175 },
+}
 local STEP = 0.07           -- cloud redraw step; low frame rate looks hand drawn
 
 ---------------------------------------------------------------------------
@@ -116,8 +122,8 @@ local clouds, debris = {}, {}
 local showUntil, nextStep, nextDebris = 0, 0, 0
 local attachedPlate
 
-local BACK = { { "fist", 92 }, { "boot", 84 }, { "fist", 92 } }        -- poke out from behind
-local FRONT = { { "star1", 62 }, { "star2", 56 }, { "swirl", 40 } }    -- burst on top
+local BACK = { { "fist", 130 }, { "boot", 120 }, { "fist", 130 } }        -- poke out from behind
+local FRONT = { { "star1", 88 }, { "star2", 80 }, { "swirl", 54 } }    -- burst on top
 
 local function TargetPlate()
     if ns.db.dustPlace == "screen" or not C_NamePlate then return nil end
@@ -133,7 +139,7 @@ local function Attach(plate)
     if plate then
         local ok = pcall(function()
             dust:SetParent(plate)
-            dust:SetPoint("TOP", plate, "BOTTOM", 0, 10)
+            dust:SetPoint("CENTER", plate, "BOTTOM", 0, -DROP * ns.db.dustSize)
         end)
         if ok then return end
         attachedPlate = nil
@@ -160,7 +166,7 @@ local function SpawnDebris(now)
             d.angle = math.random() * 2 * math.pi
             d.size = kind[2]
             d.spin = (math.random() - 0.5) * (front and 5 or 0.8)
-            d.reach = front and 92 or 112
+            d.reach = front and 165 or 205
             d.tex:SetTexture(TEX_DIR .. kind[1])
             d.tex:SetDrawLayer(front and "OVERLAY" or "BACKGROUND")
             d.tex:Show()
@@ -182,11 +188,11 @@ local function OnUpdate(_, _)
     if now >= nextStep then
         nextStep = now + STEP
         for i, c in ipairs(clouds) do
-            local size = (i == 1 and 190 or 130) * scale * (0.93 + math.random() * 0.14)
+            local size = c.base * scale * (0.93 + math.random() * 0.14)
             c:SetSize(size, size)
             c:ClearAllPoints()
             c:SetPoint("CENTER", dust, "CENTER",
-                (c.ox + math.random(-9, 9)) * scale, (c.oy + math.random(-6, 6)) * scale)
+                (c.ox + math.random(-12, 12)) * scale, (c.oy + math.random(-9, 9)) * scale)
             c:SetRotation(math.random() * 2 * math.pi)
         end
     end
@@ -205,7 +211,7 @@ local function OnUpdate(_, _)
                 local r = d.reach * (0.45 + 0.55 * math.sin(t * math.pi * 0.75)) * scale
                 d.tex:SetSize(d.size * scale, d.size * scale)
                 d.tex:ClearAllPoints()
-                d.tex:SetPoint("CENTER", dust, "CENTER", math.cos(d.angle) * r, math.sin(d.angle) * r * 0.8)
+                d.tex:SetPoint("CENTER", dust, "CENTER", math.cos(d.angle) * r, math.sin(d.angle) * r * 1.15)
                 d.tex:SetRotation(d.angle + d.spin * t)
                 d.tex:SetAlpha(t > 0.7 and (1 - t) / 0.3 or 1)
             end
@@ -215,16 +221,15 @@ end
 
 local function BuildDust()
     dust = CreateFrame("Frame", nil, UIParent)
-    dust:SetSize(10, 200)
+    dust:SetSize(10, 10)
     dust:Hide()
-    local spots = { { 0, 0 }, { -62, -18 }, { 62, -18 }, { 4, 40 } }
-    for i = 1, 4 do
+    for i, p in ipairs(PUFFS) do
         local c = dust:CreateTexture(nil, "ARTWORK", nil, i == 1 and 2 or 1)
-        c:SetTexture(TEX_DIR .. "cloud" .. i)
-        c.ox, c.oy = spots[i][1], spots[i][2]
+        c:SetTexture(TEX_DIR .. "cloud" .. ((i - 1) % 4 + 1))
+        c.ox, c.oy, c.base = p[1], p[2], p[3]
         clouds[i] = c
     end
-    for i = 1, 9 do
+    for i = 1, 12 do
         local t = dust:CreateTexture(nil, "BACKGROUND")
         t:Hide()
         debris[i] = { tex = t }

@@ -112,7 +112,7 @@ local DEFAULTS = {
     soundSet = "bonk", -- "bonk" = just the bonks, "all" = every sound
     brawl = false,     -- cartoon bar fight sounds (Brawl.lua)
     dust = false,      -- dust cloud over your target (Brawl.lua)
-    dustSize = 1,      -- 0.5 to 2
+    dustSize = 1,      -- 0.3 to 4
     dustPlace = "target", -- "target" = on the nameplate, "screen" = mid-screen
 }
 
@@ -465,8 +465,8 @@ local function DustCommand(arg)
     if word == "test" then ns.Brawl.Test("dust") return end
     if word == "size" then
         local n = tonumber(value)
-        if not n then Print("/hammer dust size 0.5 to 2 (now " .. db.dustSize .. ")") return end
-        db.dustSize = math.max(0.5, math.min(2, n))
+        if not n then Print("/hammer dust size 0.3 to 4 (now " .. db.dustSize .. ")") return end
+        db.dustSize = math.max(0.3, math.min(4, n))
         Print(("dust cloud size %.1f"):format(db.dustSize))
         ns.Brawl.Test("dust")
         return
@@ -480,7 +480,7 @@ local function DustCommand(arg)
     end
     if word == "on" or word == "off" then db.dust = (word == "on")
     elseif word == "" then db.dust = not db.dust
-    else Print("/hammer dust on | off | test | size <0.5-2> | target | screen") return end
+    else Print("/hammer dust on | off | test | size <0.3-4> | target | screen") return end
     ns.Brawl.Stop()
     Print("dust cloud " .. OnOff(db.dust))
     PlateHint()
@@ -496,7 +496,7 @@ local function Help()
     print("   /hammer bonk         bonk sounds only")
     print("   /hammer sounds all   every sound   (/hammer sounds bonk = bonks)")
     print("   /hammer brawl on | off | test   cartoon bar fight: sounds + dust cloud")
-    print("   /hammer dust on | off | test | size <0.5-2> | target | screen")
+    print("   /hammer dust on | off | test | size <0.3-4> | target | screen")
     print("   /hammer mute         toggle muting the stock weapon hit sounds")
     print("   /hammer channel sfx | master    /hammer debug    /hammer status")
 end

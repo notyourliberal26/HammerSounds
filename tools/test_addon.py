@@ -146,8 +146,8 @@ Cmd("brawl on"); Advance(3); Hit(); Cmd("off"); played = {}; Advance(2); assert(
 assert(Count(muted) == 0, "off unmutes"); Cmd("on")
 
 -- size, tests, bad input, every documented command
-Cmd("dust size 9"); assert(HammerSoundsDB.dustSize == 2); Cmd("dust size 0"); assert(HammerSoundsDB.dustSize == 0.5)
-Cmd("dust size x"); Cmd("dust size"); assert(HammerSoundsDB.dustSize == 0.5)
+Cmd("dust size 9"); assert(HammerSoundsDB.dustSize == 4); Cmd("dust size 0"); assert(HammerSoundsDB.dustSize == 0.3)
+Cmd("dust size x"); Cmd("dust size"); assert(HammerSoundsDB.dustSize == 0.3)
 Cmd("brawl off"); played = {}; Cmd("brawl test"); Advance(6); assert(#played > 10 and not dust.shown, "test ends"); assert(not HammerSoundsDB.brawl)
 for _, c in ipairs({ "", "test", "status", "help", "weapons", "all on", "all off", "all", "dagger on", "dagger", "weapon bow off",
   "weapon zzz", "bonk", "sounds all", "sounds bonk", "sounds", "mute", "mute", "channel master", "channel sfx", "debug", "debug",

@@ -103,7 +103,7 @@ Off by default. The sounds and the dust cloud can be used together or separately
 | `/hammer dust off` | Dust cloud off (brawl sounds only) |
 | `/hammer dust` | Flip the dust cloud between on and off |
 | `/hammer dust test` | Preview the dust cloud |
-| `/hammer dust size <0.5-2>` | Make the cloud smaller or bigger, e.g. `/hammer dust size 1.5` |
+| `/hammer dust size <0.3-4>` | Make the cloud smaller or bigger, e.g. `/hammer dust size 1.5` |
 | `/hammer dust target` | Pin the cloud to your target's nameplate (default) |
 | `/hammer dust screen` | Show the cloud in the middle of the screen |
 
@@ -128,7 +128,7 @@ WoW Forever runs on the newer engine that blocks addons from reading the combat 
 
 ### The dust cloud
 
-Addons can't place anything in the 3D world, so the cloud is a 2D drawing parented to your target's nameplate, hanging just below it. If the nameplate disappears or you switch targets, the cloud goes with it. It's redrawn about 14 times a second on purpose, so it looks hand drawn, and it costs nothing while hidden.
+Addons can't place anything in the 3D world, so the cloud is a 2D drawing parented to your target's nameplate, hanging below it and sized to cover the whole character. Addons can't measure how big a character looks on screen, so use `/hammer dust size` to fit your camera distance. If the nameplate disappears or you switch targets, the cloud goes with it. It's redrawn about 14 times a second on purpose, so it looks hand drawn, and it costs nothing while hidden.
 
 On Classic Era, where the combat log is still open, it uses `COMBAT_LOG_EVENT_UNFILTERED` instead (swings, shots and physical abilities), which knows exactly whose hit it was.
 
