@@ -38,3 +38,34 @@ is required, but thanks to:
   fs_wood_tok.ogg         "Hit Wood Hollow" by alegemaate                 https://freesound.org/s/364704/
   fs_tonk.ogg             "tonk4.WAV" by eliasheuninck                    https://freesound.org/s/3544/
   fs_trashcan.ogg         "trashcan.wav" by stomachache                   https://freesound.org/s/44871/
+
+Brawl mode:
+  fs_elephant.ogg         "Elephant scream.wav" by Jasher70                       https://freesound.org/s/139052/
+  fs_elephant2.ogg        "Elephant Trumpets Growls.flac" by D.jones              https://freesound.org/s/527845/
+  fs_monkey.ogg           "Monkey Imitation 3" by AntumDeluge                     https://freesound.org/s/417823/
+  fs_gorilla.ogg          "Gorillaschrei.wav" by J0ck0                            https://freesound.org/s/397054/
+  fs_cat_scream.ogg       "CAT SCREAM" by queen_westeros                          https://freesound.org/s/222590/
+  fs_cat_yowl.ogg         "Cat Meowing_Yowl_far_mono.wav" by _stubb               https://freesound.org/s/406613/
+  fs_rooster.ogg          "Rooster Crow 1" by BenjaminNelan                       https://freesound.org/s/435508/
+  fs_donkey.ogg           "Donkey Bray" by StarNinjas37                           https://freesound.org/s/560692/
+  fs_goat.ogg             "Man shout like a goat.wav" by EricSueiro               https://freesound.org/s/220823/
+  fs_pig.ogg              "Pig - Grunt and Squeal 4" by JarredGibb                https://freesound.org/s/233177/
+  fs_cow.ogg              "z-moo01.wav" by Zozzy                                  https://freesound.org/s/59245/
+  fs_window_break.ogg     "Glass Break" by avrahamy                               https://freesound.org/s/141563/
+  fs_glass_break.ogg      "Breaking Glass #3.wav" by abstraktgeneriert            https://freesound.org/s/233605/
+  fs_bottle_break.ogg     "Breaking a glass bottle" by dasebr                     https://freesound.org/s/212698/
+  fs_pots_pans.ogg        "Crash (Pots and Pans).wav" by Henrythetrain            https://freesound.org/s/135830/
+  fs_bowling.ogg          "bowling (strike/spare)" by Raclure                     https://freesound.org/s/458869/
+  fs_piano_slam.ogg       "Piano Slam" by Dead_Tegan                              https://freesound.org/s/190821/
+  fs_floor_thud.ogg       "Thud / Falling on wooden floor" by Breviceps           https://freesound.org/s/447922/
+  fs_anvil.ogg            "Anvil Hit 2" by michorvath                             https://freesound.org/s/270588/
+  fs_punch.ogg            "Cartoon Punch Cassette F" by modusmogulus              https://freesound.org/s/785936/
+  fs_face_punch.ogg       "Punch in the face" by Huminaatio                       https://freesound.org/s/390462/
+  fs_whip.ogg             "Whip Crack.m4a" by SciFiSounds                         https://freesound.org/s/529925/
+  fs_ricochet.ogg         "ricochet.mp3" by cedarstudios                          https://freesound.org/s/148840/
+  fs_splat.ogg            "Splat!.wav" by Whiprealgood                            https://freesound.org/s/87535/
+  fs_boxing_bell.ogg      "Boxing Bell/Trip Gong" by friendlyjoe                  https://freesound.org/s/871008/
+  fs_cuckoo.ogg           "Vocal Cuckoos (2x).wav" by se2001                      https://freesound.org/s/478670/
+  fs_record_scratch.ogg   "record_scratch.wav" by ludvique                        https://freesound.org/s/71853/
+  fs_train_whistle.ogg    "Train whistle" by basoap                               https://freesound.org/s/345905/
+  fs_foghorn.ogg          "powerfull horn" by trezz77                             https://freesound.org/s/546528/

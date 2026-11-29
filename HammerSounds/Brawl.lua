@@ -18,6 +18,8 @@ local IMPACTS = {
     "br_smack.ogg", "br_pow.ogg", "fs_frying_pan.ogg",
     "fs_frying_pan2.ogg", "fs_thud.ogg", "fs_trashcan.ogg", "fs_bonk_head.ogg",
     "fs_bonk_facklere.ogg", "fs_wood_tok.ogg",
+    "fs_punch.ogg", "fs_face_punch.ogg", "fs_whip.ogg", "fs_splat.ogg",
+    "fs_floor_thud.ogg", "fs_anvil.ogg",
 }
 
 -- These get layered on top, more of them the longer the fight goes on.
@@ -27,6 +29,16 @@ local CHAOS = {
     "fs_harp_boing.ogg", "fs_springy_bounce.ogg", "fs_squeaky_toy.ogg",
     "fs_dizzy_whistle.ogg", "fs_whistle_down.ogg", "fs_cartoon_fall.ogg",
     "fs_vocal_boink.ogg", "squeak.ogg",
+    -- animals
+    "fs_elephant.ogg", "fs_elephant2.ogg", "fs_monkey.ogg", "fs_gorilla.ogg",
+    "fs_cat_scream.ogg", "fs_cat_yowl.ogg", "fs_rooster.ogg", "fs_donkey.ogg",
+    "fs_goat.ogg", "fs_pig.ogg", "fs_cow.ogg",
+    -- breaking and crashing
+    "fs_window_break.ogg", "fs_glass_break.ogg", "fs_bottle_break.ogg", "fs_pots_pans.ogg",
+    "fs_bowling.ogg", "fs_piano_slam.ogg",
+    -- gags
+    "fs_ricochet.ogg", "fs_boxing_bell.ogg", "fs_cuckoo.ogg", "fs_record_scratch.ogg",
+    "fs_train_whistle.ogg", "fs_foghorn.ogg",
 }
 
 local COMBO_WINDOW = 4      -- seconds without a hit before the fight calms down

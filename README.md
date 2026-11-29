@@ -10,7 +10,7 @@ Made for **WoW Forever** (interface 16001). It also loads on Classic Era (11508)
 - Works with **every weapon type**, plus unarmed. Each type can be switched on or off, and there's a one-command "all on" / "all off".
 - Mutes the game's own hit sound for whatever weapons you have equipped, so only the cartoon sound plays. When you swap weapons, the old type's sounds come back. Enemy NPC hits always sound normal.
 - Has two sound sets: **bonk mode** (the default, 14 bonks and boinks) and **all mode** (29 sounds, adding slide whistles, frying pans, horns and boings).
-- Has an optional **brawl mode** that turns a fight into a cartoon bar brawl: an impact on every hit, chaos that piles up the longer you swing, and a rolling dust cloud with fists, boots and stars flying out of it. Off by default.
+- Has an optional **brawl mode** that turns a fight into a cartoon bar brawl: an impact on every hit, chaos that piles up the longer you swing (elephants, monkeys, breaking glass, a piano), and a rolling dust cloud with fists, boots and stars flying out of it. Off by default.
 - Saves your settings between sessions.
 
 ## Install
@@ -175,7 +175,7 @@ HammerSounds/
   HammerSounds.lua   hit detection, weapon toggles, sound playback, slash commands
   Brawl.lua          brawl mode: layered sounds and the dust cloud
   MuteList.lua       stock weapon hit sound file IDs to mute, per weapon type
-  Sounds/            35 .ogg files + README.txt with credits
+  Sounds/            64 .ogg files + README.txt with credits
   Textures/          dust cloud, fists, boots and stars (.tga)
 tools/make_mutelist.py  regenerates MuteList.lua from the community listfile
 tools/make_brawl_assets.py  draws the textures and synthesizes the br_*.ogg sounds
