@@ -30,6 +30,30 @@ Then **fully restart WoW**; `/reload` doesn't pick up new sound files. At the ch
 
 Every command starts with `/hammer` (`/hammersounds` works too). Type `/hammer help` in game for a short list.
 
+### Quick list
+
+```
+/hammer                                   test sound + status
+/hammer on | off                          whole addon on or off
+/hammer status | help                     show settings | list commands
+/hammer weapons                           list weapon types
+/hammer all on | off                      every weapon type
+/hammer <type> [on | off]                 one weapon type
+/hammer bonk                              bonks only
+/hammer sounds all | bonk                 every sound | bonks only
+/hammer crit on | off | test              critical hit sounds
+/hammer brawl on | off | test             cartoon bar fight
+/hammer dust on | off | test              dust cloud
+/hammer dust size <0.3-4>                 cloud size
+/hammer dust target | screen              where the cloud shows
+/hammer personal mix | only | off         your own added sounds
+/hammer mute                              mute the game's own hit sounds
+/hammer channel sfx | master              which volume slider
+/hammer debug                             troubleshooting messages
+```
+
+Each one is explained below.
+
 ### General
 
 | Command | What it does |
@@ -105,7 +129,7 @@ With the dust cloud on, a crit also makes it swell and throw stars. If the game 
 
 ### Personal sounds
 
-HammerSounds can use private sounds from a separate addon folder named `HammerSounds_Personal`, which isn't part of this project. If it's installed:
+You can add your own sounds for yourself without touching the built-in ones. None are included here. Once some are registered:
 
 | Command | What it does |
 |---|---|
@@ -114,7 +138,7 @@ HammerSounds can use private sounds from a separate addon folder named `HammerSo
 | `/hammer personal only` | Use only them |
 | `/hammer personal off` | Don't use them |
 
-In bonk mode, hits stay bonks unless you pick `only`. That addon lists `HammerSounds` under `## Dependencies` and registers each file with `HammerSoundsAPI.AddPersonal(kind, path, seconds)`, where `kind` is `"hit"`, `"fight"` or `"crit"`.
+In bonk mode, hits stay bonks unless you pick `only`. A sound is registered, from a small addon of your own that lists `HammerSounds` under `## Dependencies`, with `HammerSoundsAPI.AddPersonal(kind, path, seconds)`, where `kind` is `"hit"`, `"fight"` or `"crit"`.
 
 ### Brawl mode
 
@@ -189,7 +213,7 @@ python tools/make_mutelist.py weapon_sounds.txt HammerSounds/MuteList.lua
 ## Adding your own sounds
 
 1. Drop an `.ogg` or `.mp3` into `HammerSounds/Sounds/`.
-2. Add its file name to the `SOUNDS` list (or the `BONKS` list for bonk mode) at the top of `HammerSounds.lua`.
+2. Add its file name to the `SOUNDS` list (or the `BONKS` list for bonk mode) at the top of `HammerSounds.lua`, or to `IMPACTS`, `CHAOS` or `CRITS` at the top of `Brawl.lua`.
 3. Fully restart WoW.
 
 Only ship sounds you have the rights to share.
