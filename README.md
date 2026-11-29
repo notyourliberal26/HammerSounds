@@ -6,7 +6,7 @@ Made for **WoW Forever** (interface 16001). It also loads on Classic Era (11508)
 
 ## What it does
 
-- Plays a random cartoon sound every time you land a hit, never the same sound twice in a row.
+- Plays a random cartoon sound every time you land a hit, without repeating the same one back to back.
 - Works with **every weapon type**, plus unarmed. Each type can be switched on or off, and there's a one-command "all on" / "all off".
 - Mutes the game's own hit sound for whatever weapons you have equipped, so only the cartoon sound plays. When you swap weapons, the old type's sounds come back. Enemy NPC hits always sound normal.
 - Has two sound sets: **bonk mode** (the default, 14 bonks and boinks) and **all mode** (29 sounds, adding slide whistles, frying pans, horns and boings).
@@ -142,7 +142,7 @@ In bonk mode, hits stay bonks unless you pick `only`. A sound is registered, fro
 
 ### Brawl mode
 
-Off by default. It starts when you enter combat and keeps going until combat ends. The sounds and the dust cloud can be used together or separately.
+Off by default. It starts when you enter combat and keeps going until combat ends. The sounds and the dust cloud can be used together or separately. The cloud only shows while your target is in **melee range**; the sounds carry on at any range.
 
 | Command | What it does |
 |---|---|
@@ -177,11 +177,11 @@ WoW Forever runs on the newer engine that blocks addons from reading the combat 
 - reads your weapon types from the main hand, off hand and ranged slots with `C_Item.GetItemInfoInstant`, and checks them against your on/off settings,
 - has a short cooldown between sounds so a group hitting the same target doesn't spam it.
 
+On Classic Era, where the combat log is still open, it uses `COMBAT_LOG_EVENT_UNFILTERED` instead (swings, shots and physical abilities), which knows exactly whose hit it was.
+
 ### The dust cloud
 
-Addons can't place anything in the 3D world, so the cloud is a 2D drawing parented to your target's nameplate, hanging below it and sized to cover the whole character. Addons can't measure how big a character looks on screen, so use `/hammer dust size` to fit your camera distance. If the nameplate disappears or you switch targets, the cloud goes with it. It's redrawn about 14 times a second on purpose, so it looks hand drawn, and it costs nothing while hidden.
-
-On Classic Era, where the combat log is still open, it uses `COMBAT_LOG_EVENT_UNFILTERED` instead (swings, shots and physical abilities), which knows exactly whose hit it was.
+Addons can't place anything in the 3D world, so the cloud is a 2D drawing parented to your target's nameplate, hanging below it and sized to cover the whole character. Addons can't measure how big a character looks on screen, so use `/hammer dust size` to fit your camera distance. It only shows in melee range, which is measured with a melee ability you know, then with duel distance (about 7 yards), then by whether you've swung recently. `/hammer debug` shows which one is in use. If the nameplate disappears or you switch targets, the cloud goes with it. It's redrawn about 14 times a second on purpose, so it looks hand drawn, and it costs nothing while hidden.
 
 ### Muting the original hit sounds
 

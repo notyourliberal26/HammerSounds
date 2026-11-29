@@ -3,7 +3,7 @@
 --           keep swinging, and a steady racket for as long as you're in combat
 --   dust:   a rolling dust cloud with fists, boots and stars flying out, pinned
 --           to your target's nameplate (or mid-screen with nameplates off), for as
---           long as you're in combat
+--           long as you're in combat and in melee range of it
 -- Both are off until switched on with /hammer brawl on.
 
 local addonName, ns = ...
@@ -137,6 +137,86 @@ local function HitSounds()
         Queue(NextChaos(), 0.25 + math.random() * 0.3, "fight")
     end
 end
+
+-- Anything that comes back secret or missing counts as "no".
+local function Yes(fn, ...)
+    if not fn then return false end
+    local ok, v = pcall(fn, ...)
+    if not ok or (issecretvalue and issecretvalue(v)) then return false end
+    return v and true or false
+end
+
+---------------------------------------------------------------------------
+-- melee range
+---------------------------------------------------------------------------
+
+-- Melee abilities to measure with. Any one you know will do; unknown spells
+-- answer nil and are skipped. Holy Strike is looked up by name.
+local MELEE_SPELLS = {
+    1752, 53, 2098,             -- rogue: Sinister Strike, Backstab, Eviscerate
+    772, 1715, 7384,            -- warrior: Rend, Hamstring, Overpower
+    "Holy Strike", 35395,       -- paladin
+    2974, 2973,                 -- hunter: Wing Clip, Raptor Strike
+    17364,                      -- shaman: Stormstrike
+    1082, 5221, 6807,           -- druid: Claw, Shred, Maul
+}
+local RANGE_GRACE = 0.5         -- ignore blips shorter than this
+local CONTACT = 4               -- a swing this recent counts when nothing else can tell
+local lastSwing, lastInRange = -100, -100
+Brawl.rangeSource = "unknown"
+
+local function SpellName(spell)
+    if type(spell) == "string" then return spell end
+    if C_Spell and C_Spell.GetSpellName then
+        local ok, name = pcall(C_Spell.GetSpellName, spell)
+        if ok and name and not (issecretvalue and issecretvalue(name)) then return name end
+    end
+    return spell
+end
+
+-- true, false, or nil when the game won't say
+local function SpellRange()
+    local check = C_Spell and C_Spell.IsSpellInRange or IsSpellInRange
+    if not check then return nil end
+    for _, spell in ipairs(MELEE_SPELLS) do
+        local name = SpellName(spell)
+        local ok, v = pcall(check, name, "target")
+        if ok and v ~= nil and not (issecretvalue and issecretvalue(v)) then
+            Brawl.rangeSource = tostring(name)
+            return v == true or v == 1
+        end
+    end
+    return nil
+end
+
+local function MeleeNow()
+    if not Yes(UnitExists, "target") then return false end
+    local v = SpellRange()
+    if v ~= nil then return v end
+    -- Duel distance, about 7 yards. Only asked about enemies: asking about
+    -- friends in combat is blocked by the game.
+    if CheckInteractDistance and Yes(UnitCanAttack, "player", "target") then
+        local ok, near = pcall(CheckInteractDistance, "target", 3)
+        if ok and not (issecretvalue and issecretvalue(near)) then
+            Brawl.rangeSource = "duel distance"
+            return near and true or false
+        end
+    end
+    Brawl.rangeSource = "recent swings"
+    return GetTime() - lastSwing < CONTACT
+end
+
+function Brawl.InMelee()
+    local now = GetTime()
+    if MeleeNow() then lastInRange = now return true end
+    return now - lastInRange < RANGE_GRACE
+end
+
+-- Your own melee swing just started or landed.
+function Brawl.Swung() lastSwing = GetTime() end
+
+-- A new target shouldn't inherit the last one's range.
+function Brawl.TargetChanged() lastSwing, lastInRange = -100, -100 end
 
 ---------------------------------------------------------------------------
 -- dust cloud
@@ -273,7 +353,12 @@ local function BuildDust()
     dust:SetScript("OnUpdate", OnUpdate)
 end
 
+local function FadeDust()
+    showUntil = math.min(showUntil, GetTime() + DUST_FADE)
+end
+
 local function HitDust()
+    if GetTime() > previewUntil and not Brawl.InMelee() then FadeDust() return end
     if not dust then BuildDust() end
     local plate = TargetPlate()
     if not plate and not UseScreen() and GetTime() > previewUntil then return end
@@ -285,7 +370,7 @@ end
 -- A crit makes the cloud swell and throws a ring of stars.
 local function CritDust()
     HitDust()
-    if not dust:IsShown() then return end
+    if not dust or not dust:IsShown() then return end
     local now = GetTime()
     critUntil = now + 0.3
     for _ = 1, 5 do SpawnDebris(now, true) end
@@ -297,14 +382,6 @@ end
 
 local fight                 -- ticker while in combat
 
--- Anything that comes back secret or missing counts as "no".
-local function Yes(fn, ...)
-    if not fn then return false end
-    local ok, v = pcall(fn, ...)
-    if not ok or (issecretvalue and issecretvalue(v)) then return false end
-    return v and true or false
-end
-
 local function EndFight()
     if not fight then return end
     fight:Cancel()
@@ -312,7 +389,7 @@ local function EndFight()
     combo = 0
     ns.StopLong(500)
     -- let the cloud fade instead of vanishing
-    showUntil = math.min(showUntil, GetTime() + DUST_FADE)
+    FadeDust()
 end
 
 local function FightTick()
@@ -320,10 +397,10 @@ local function FightTick()
     if not ns.WeaponActive() then return end
     if ns.db.brawl then AmbientSounds() end
     if ns.db.dust then
-        -- on your target, or mid-screen for the whole fight in screen mode
+        -- HitDust itself checks that the target is in melee range
         local pinned = UnitExists and Yes(UnitExists, "target")
             and not Yes(UnitIsDead, "target") and not Yes(UnitIsFriend, "player", "target")
-        if pinned or UseScreen() then HitDust() end
+        if pinned then HitDust() end
     end
 end
 

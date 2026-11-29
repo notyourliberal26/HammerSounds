@@ -369,8 +369,12 @@ local function OnUnitCombat(unit, action, flagText, amount, schoolMask)
     if act and act ~= "WOUND" and act ~= "BLOCK" then return Skip("miss/dodge/parry") end
     local school = Readable(schoolMask)
     if school and school ~= 1 and not hasWand then return Skip("not physical damage") end
+    if meleeSwing and not recentCast then ns.Brawl.Swung() end
     local crit = Readable(flagText) == "CRITICAL"
-    if db.debug then Print("  -> sound played" .. (crit and " (crit)" or "")) end
+    if db.debug then
+        Print("  -> sound played" .. (crit and " (crit)" or ""))
+        Print(("  -> melee range: %s (from %s)"):format(tostring(ns.Brawl.InMelee()), ns.Brawl.rangeSource))
+    end
     PlayHammer(false, crit)
 end
 
@@ -380,6 +384,7 @@ local function OnCombatLog()
     local _, subevent, _, sourceGUID = CombatLogGetCurrentEventInfo()
     if sourceGUID ~= UnitGUID("player") then return end
     if subevent == "SWING_DAMAGE" then
+        ns.Brawl.Swung()
         PlayHammer(false, select(18, CombatLogGetCurrentEventInfo()) == true)
     elseif subevent == "RANGE_DAMAGE" or subevent == "SPELL_DAMAGE" then
         local school = select(14, CombatLogGetCurrentEventInfo())
@@ -434,6 +439,8 @@ f:SetScript("OnEvent", function(_, event, ...)
         SafeRegister("PLAYER_REGEN_ENABLED")
         SafeRegister("PLAYER_REGEN_DISABLED")
         SafeRegister("PLAYER_DEAD")
+        SafeRegister("PLAYER_TARGET_CHANGED")
+        SafeRegister("PLAYER_SWING") -- Forever only
         if CombatLogOpen() then
             ns.source = "combat log"
             f:RegisterEvent("COMBAT_LOG_EVENT_UNFILTERED")
@@ -465,6 +472,11 @@ f:SetScript("OnEvent", function(_, event, ...)
         ns.Brawl.Check()
     elseif event == "PLAYER_DEAD" then
         ns.Brawl.EndFight()
+    elseif event == "PLAYER_TARGET_CHANGED" then
+        ns.Brawl.TargetChanged()
+    elseif event == "PLAYER_SWING" then
+        local _, swingType = ...
+        if Readable(swingType) ~= 2 then ns.Brawl.Swung() end -- 2 is a ranged shot
     elseif event == "UNIT_COMBAT" then
         OnUnitCombat(...)
     elseif event == "UNIT_SPELLCAST_SUCCEEDED" then

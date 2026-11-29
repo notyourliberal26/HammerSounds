@@ -85,6 +85,11 @@ function UnitExists() return hasTarget end
 function UnitIsDead() return deadTarget end
 function UnitIsDeadOrGhost() return false end
 function UnitIsFriend() return SECRET end
+spellRange, duel, canAttack = true, nil, true
+C_Spell = { IsSpellInRange = function(s, u) assert(u == 'target'); if s == 'Sinister Strike' then return spellRange end end,
+  GetSpellName = function(id) return id == 1752 and 'Sinister Strike' or ('spell' .. id) end }
+function CheckInteractDistance(u, i) assert(i == 3 and canAttack, 'blocked call'); return duel end
+function UnitCanAttack() return canAttack end
 C_Timer = {
   After = function(d, fn) timers[#timers+1] = { at = now + d, fn = fn } end,
   NewTicker = function(d, fn, n)
@@ -170,13 +175,31 @@ plate = NewPlate(); Advance(0.5); assert(dust.shown and dust.parent == plate, "m
 hasTarget = false; plate = nil; Advance(2); assert(not dust.shown, "no target, no cloud"); played = {}; Advance(5); assert(#played > 4, "noise continues")
 hasTarget = true; Advance(1); assert(not dust.shown, "plate out of sight: no mid-screen jump")
 deadTarget = true; plate = NewPlate(); Advance(2); assert(not dust.shown, "no cloud on a corpse"); deadTarget = false
-Cmd("dust screen"); plate = nil; hasTarget = false; Advance(4); assert(dust.shown and dust.parent == UIParent, "screen mode all fight"); Cmd("dust target")
+Cmd("dust screen"); plate = nil; Advance(4); assert(dust.shown and dust.parent == UIParent, "screen mode all fight"); Cmd("dust target")
 hasTarget = true; plate = NewPlate(); Advance(1); assert(dust.shown)
 inCombat = false; Fire("PLAYER_REGEN_ENABLED"); Advance(1); assert(not dust.shown, "fades after combat"); played = {}; Advance(10); assert(#played == 0, "quiet after combat")
 inCombat = true; Fire("PLAYER_REGEN_DISABLED"); Advance(2); Cmd("off"); played = {}; Advance(4); assert(#played == 0, "off mid-fight")
 Cmd("on"); Advance(4); assert(#played > 2, "on mid-fight resumes"); Cmd("brawl off"); played = {}; Advance(4); assert(#played == 0 and not dust.shown)
 Cmd("brawl on"); Advance(1); Fire("PLAYER_DEAD"); Advance(1); played = {}; Advance(4); assert(#played == 0, "stops on death")
 inCombat = false; Cmd("brawl off"); Advance(2)
+
+-- the cloud needs melee range; the noise doesn't
+Cmd("brawl on"); plate = NewPlate(); inCombat = true; Fire("PLAYER_REGEN_DISABLED"); Advance(1); assert(dust.shown, "in range")
+spellRange = false; played = {}; Advance(2); assert(not dust.shown, "out of range fades"); Advance(6); assert(#played > 5, "noise goes on"); assert(not dust.shown)
+Hit(); Advance(0.1); assert(not dust.shown, "ranged hit shows no cloud"); Crit0 = Fire("UNIT_COMBAT", "target", "WOUND", "CRITICAL", SECRET, 1); assert(not dust.shown, "ranged crit")
+Cmd("dust screen"); Advance(1); assert(not dust.shown, "screen mode too"); Cmd("dust target")
+spellRange = true; Advance(0.5); assert(dust.shown, "back in range")
+spellRange = false; Advance(0.3); assert(dust.shown); spellRange = true; Advance(0.3); assert(dust.shown and dust.alpha == 1, "blips don't flicker")
+-- no readable spell: duel distance, then recent swings
+for _, unknown in ipairs({ "nil", "secret" }) do
+  if unknown == "nil" then spellRange = nil else spellRange = SECRET end
+  duel = false; Advance(2); assert(not dust.shown, "duel far " .. unknown); duel = true; Advance(0.5); assert(dust.shown, "duel near")
+  duel = SECRET; Fire("PLAYER_TARGET_CHANGED"); Advance(2); assert(not dust.shown, "no swings yet"); Fire("PLAYER_SWING", 2, 0); Advance(0.5); assert(dust.shown, "swing counts"); Advance(7); assert(not dust.shown, "swing wears off")
+  Fire("PLAYER_SWING", 2, 2); Advance(0.5); assert(not dust.shown, "a shot is not a swing"); Fire("PLAYER_SWING", SECRET, SECRET); Advance(0.5); Fire("PLAYER_TARGET_CHANGED"); Advance(2)
+end
+canAttack = false; Advance(2); canAttack = true; spellRange, duel = true, nil
+Cmd("debug"); Hit(); Cmd("debug"); inCombat = false; Fire("PLAYER_REGEN_ENABLED"); Cmd("brawl off"); Advance(2)
+spellRange = false; Cmd("dust test"); Advance(0.3); assert(dust.shown, "preview ignores range"); Advance(8); spellRange = true
 
 -- crits: special sound in normal mode, bypass the gap, secret flag is harmless
 local function Crit(flag) Fire("UNIT_COMBAT", "target", "WOUND", flag, SECRET, 1) end
