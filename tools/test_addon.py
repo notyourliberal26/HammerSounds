@@ -76,7 +76,13 @@ function MuteSoundFile(i) muted[i] = true end
 function UnmuteSoundFile(i) muted[i] = nil end
 plate = nil
 C_NamePlate = { GetNamePlateForUnit = function(u) assert(u == "target"); return plate end }
-C_CVar = { GetCVarBool = function() return false end }
+platesOn, inCombat, hasTarget, deadTarget = false, false, true, false
+C_CVar = { GetCVarBool = function() return platesOn end }
+function UnitAffectingCombat() return inCombat end
+function UnitExists() return hasTarget end
+function UnitIsDead() return deadTarget end
+function UnitIsDeadOrGhost() return false end
+function UnitIsFriend() return SECRET end
 C_Timer = {
   After = function(d, fn) timers[#timers+1] = { at = now + d, fn = fn } end,
   NewTicker = function(d, fn, n)
@@ -93,7 +99,7 @@ function Advance(sec)
       if not t.dead then
         if now >= t.at then
           t.fn()
-          if t.left then t.left = t.left - 1; t.at = now + t.d; if t.left > 0 and not t.dead then timers[#timers+1] = t end end
+          if t.d then t.at = now + t.d; if t.left then t.left = t.left - 1 end; if (not t.left or t.left > 0) and not t.dead then timers[#timers+1] = t end end
         else timers[#timers+1] = t end
       end
     end
@@ -153,6 +159,35 @@ for _, c in ipairs({ "", "test", "status", "help", "weapons", "all on", "all off
   "weapon zzz", "bonk", "sounds all", "sounds bonk", "sounds", "mute", "mute", "channel master", "channel sfx", "debug", "debug",
   "brawl", "brawl", "brawl zzz", "dust", "dust", "dust zzz", "dust test", "all on" }) do Cmd(c); assert(c == "test" or #printed > 0 or c == "dust test", "no reply: " .. c) end
 Advance(8)
+
+-- the fight carries on without hits, and stops with combat
+Cmd("dust size 1"); Cmd("brawl on"); plate = nil; Advance(6); assert(not dust.shown)
+platesOn = true; plate = NewPlate(); inCombat = true; Fire("PLAYER_REGEN_DISABLED"); played = {}
+Advance(20); assert(#played > 20, "keeps going: " .. #played); assert(#played < 140, "not spam: " .. #played); assert(dust.shown and dust.parent == plate)
+plate = NewPlate(); Advance(0.5); assert(dust.shown and dust.parent == plate, "moves to the new target")
+hasTarget = false; plate = nil; Advance(2); assert(not dust.shown, "no target, no cloud"); played = {}; Advance(5); assert(#played > 4, "noise continues")
+hasTarget = true; Advance(1); assert(not dust.shown, "plate out of sight: no mid-screen jump")
+deadTarget = true; plate = NewPlate(); Advance(2); assert(not dust.shown, "no cloud on a corpse"); deadTarget = false
+Cmd("dust screen"); plate = nil; hasTarget = false; Advance(4); assert(dust.shown and dust.parent == UIParent, "screen mode all fight"); Cmd("dust target")
+hasTarget = true; plate = NewPlate(); Advance(1); assert(dust.shown)
+inCombat = false; Fire("PLAYER_REGEN_ENABLED"); Advance(1); assert(not dust.shown, "fades after combat"); played = {}; Advance(10); assert(#played == 0, "quiet after combat")
+inCombat = true; Fire("PLAYER_REGEN_DISABLED"); Advance(2); Cmd("off"); played = {}; Advance(4); assert(#played == 0, "off mid-fight")
+Cmd("on"); Advance(4); assert(#played > 2, "on mid-fight resumes"); Cmd("brawl off"); played = {}; Advance(4); assert(#played == 0 and not dust.shown)
+Cmd("brawl on"); Advance(1); Fire("PLAYER_DEAD"); Advance(1); played = {}; Advance(4); assert(#played == 0, "stops on death")
+inCombat = false; Cmd("brawl off"); Advance(2)
+
+-- crits: special sound in normal mode, bypass the gap, secret flag is harmless
+local function Crit(flag) Fire("UNIT_COMBAT", "target", "WOUND", flag, SECRET, 1) end
+local function Last() return played[#played]:match("([%w_]+)%.ogg$") end
+local critset = { cr_kaboom=1, cr_haymaker=1, cr_anvildrop=1, cr_superboing=1, cr_gong=1, fs_piano_slam=1, fs_bowling=1, fs_boxing_bell=1 }
+Advance(1); played = {}; Crit("CRITICAL"); assert(#played == 1 and critset[Last()], "crit sound")
+Advance(1); played = {}; Crit(""); Crit("CRITICAL"); assert(#played == 2 and critset[Last()], "crit right after a hit")
+Advance(1); played = {}; Crit(SECRET); assert(#played == 1 and not critset[Last()], "secret flag plays normal")
+Advance(1); Crit(nil); Cmd("debug"); Crit(SECRET); Crit(nil); Crit("CRITICAL"); Cmd("debug")
+Advance(1); Cmd("crit off"); played = {}; Crit("CRITICAL"); assert(#played == 1 and not critset[Last()], "crit off"); Cmd("crit on")
+Advance(1); Cmd("brawl on"); played = {}; Crit("CRITICAL"); local n = 0; for _, p in ipairs(played) do if critset[p:match("([%w_]+)%.ogg$")] then n = n + 1 end end
+assert(n == 1, "brawl crit"); Advance(3); played = {}; Cmd("crit test"); assert(#played == 1); Cmd("crit"); Cmd("crit"); Cmd("crit zzz"); Cmd("brawl off"); Advance(3)
+plate = nil; Cmd("dust test"); Advance(0.3); assert(dust.shown and dust.parent == UIParent, "preview works with no target"); Advance(8); assert(not dust.shown)
 
 -- rogue: dual daggers; melee off with a bow stays silent
 equipped = { [16] = 1002, [17] = 1002 }; Fire("PLAYER_EQUIPMENT_CHANGED"); Cmd("brawl on"); played = {}; Hit(); assert(#played >= 1, "dagger brawl")

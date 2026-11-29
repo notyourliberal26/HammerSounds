@@ -5,7 +5,7 @@ the top of HammerSounds.lua, then fully restart WoW (/reload won't see
 new sound files). If you upload to CurseForge, only include sounds you
 have the rights to share (CC0 / public domain or your own).
 
-squeak.ogg and the br_*.ogg files are original sounds made for this addon.
+squeak.ogg and the br_*.ogg and cr_*.ogg files are original sounds made for this addon.
 
 Credits - the fs_*.ogg files are CC0 (public domain) sounds from
 freesound.org, trimmed and volume-matched for this addon. No attribution

@@ -200,9 +200,42 @@ def make_sounds():
     save("br_whizz", noise(0.5, 600, 6000) * np.sin(np.pi * x / 0.5) ** 3 * 0.6 + 0.5 * sweep(1800, 300, 0.5, 0.18) * np.sin(np.pi * x / 0.5) ** 2)
 
 
+def pad(*parts):
+    n = max(int(at * SR) + len(p) for at, p in parts)
+    s = np.zeros(n)
+    for at, p in parts:
+        i = int(at * SR); s[i:i + len(p)] += p
+    return s
+
+
+def make_crits():
+    x = tt(1.1)    # kaboom: cartoon explosion with a rumble tail
+    boom = noise(1.1, 40, 700) * np.exp(-x / 0.28) * 1.4 + noise(1.1, 800, 6000) * np.exp(-x / 0.06) + sweep(150, 34, 1.1, 0.1) * np.exp(-x / 0.3)
+    save("cr_kaboom", np.tanh(1.6 * boom), 0.8)
+    w = tt(0.34); y = tt(0.6)   # haymaker: wind-up swoop, then a huge smack
+    swoop = np.sin(2 * np.pi * np.cumsum(260 + 1500 * (w / 0.34) ** 2) / SR) * (w / 0.34) * 0.45
+    smack = np.tanh(2 * (noise(0.6, 300, 4500) * np.exp(-y / 0.06) + sweep(320, 45, 0.6, 0.05) * np.exp(-y / 0.16)))
+    save("cr_haymaker", pad((0, swoop), (0.36, smack * 1.2)), 0.8)
+    w = tt(0.55); y = tt(0.9)   # anvil drop: falling whistle, then a clang
+    f = 2300 - 1750 * (w / 0.55) + 25 * np.sin(2 * np.pi * 14 * w)
+    fall = np.sin(2 * np.pi * np.cumsum(f) / SR) * np.clip(w / 0.03, 0, 1) * 0.35
+    clang = noise(0.9, 100, 1500) * np.exp(-y / 0.03)
+    for r, a, d in ((1, 1, .4), (2.71, .7, .28), (4.1, .5, .18), (5.9, .4, .1)): clang = clang + a * np.sin(2 * np.pi * 410 * r * y) * np.exp(-y / d)
+    save("cr_anvildrop", pad((0, fall), (0.57, clang * 0.6)), 0.75)
+    x = tt(1.0)    # super boing: big twangy spring
+    f = 95 + 60 * np.sin(2 * np.pi * 13 * x) * np.exp(-x / 0.4) + 110 * x
+    ph = 2 * np.pi * np.cumsum(f) / SR
+    save("cr_superboing", sum(np.sin(k * ph) / k ** 0.8 for k in range(1, 8)) * np.exp(-x / 0.35), 0.7)
+    x = tt(1.5); s = noise(1.5, 200, 3000) * np.exp(-x / 0.02) * 0.6   # gong
+    for r, a, d in ((1, 1, .7), (1.48, .7, .6), (2.13, .6, .45), (2.9, .45, .35), (4.3, .3, .2)):
+        s = s + a * np.sin(2 * np.pi * 148 * r * x + 0.5 * np.sin(2 * np.pi * 5 * x)) * np.exp(-x / d)
+    save("cr_gong", s, 0.75)
+
+
 imgs = [cloud(s, "cloud%d" % i) for i, s in enumerate((11, 24, 37, 58), 1)]
 imgs += [star("star1", (255, 206, 60, 255)), star("star2", (240, 96, 58, 255), 7, 0.42), fist("fist"), boot("boot"), swirl("swirl")]
 make_sounds()
+make_crits()
 if len(sys.argv) > 2:
     sheet = Image.new("RGB", (1060, 560), (74, 104, 70))
     for i, im in enumerate(imgs[:4]): sheet.paste(im, (10 + i * 262, 10), im)

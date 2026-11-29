@@ -10,7 +10,8 @@ Made for **WoW Forever** (interface 16001). It also loads on Classic Era (11508)
 - Works with **every weapon type**, plus unarmed. Each type can be switched on or off, and there's a one-command "all on" / "all off".
 - Mutes the game's own hit sound for whatever weapons you have equipped, so only the cartoon sound plays. When you swap weapons, the old type's sounds come back. Enemy NPC hits always sound normal.
 - Has two sound sets: **bonk mode** (the default, 14 bonks and boinks) and **all mode** (29 sounds, adding slide whistles, frying pans, horns and boings).
-- Has an optional **brawl mode** that turns a fight into a cartoon bar brawl: an impact on every hit, chaos that piles up the longer you swing (elephants, monkeys, breaking glass, a piano), and a rolling dust cloud with fists, boots and stars flying out of it. Off by default.
+- Has an optional **brawl mode** that turns a fight into a cartoon bar brawl: a steady racket for the whole fight, an impact on every hit, chaos that piles up the longer you swing (elephants, monkeys, breaking glass, a piano), and a rolling dust cloud with fists, boots and stars flying out of it. Off by default.
+- Plays **special sounds on critical hits** (explosions, a falling anvil, a gong), in every mode.
 - Saves your settings between sessions.
 
 ## Install
@@ -89,9 +90,22 @@ The addon checks your main hand, off hand and ranged slot. Melee swings play a s
 | `/hammer channel sfx` | Play through the Sound Effects volume (default) |
 | `/hammer channel master` | Play through the Master volume |
 
+### Crits
+
+On by default, with any sound set.
+
+| Command | What it does |
+|---|---|
+| `/hammer crit on` | Special sounds for critical hits |
+| `/hammer crit off` | Crits sound like normal hits |
+| `/hammer crit` | Flip crit sounds between on and off |
+| `/hammer crit test` | Play a crit sound |
+
+With the dust cloud on, a crit also makes it swell and throw stars. If the game hides the crit flag from addons, crits sound like normal hits; `/hammer debug` shows what it reports.
+
 ### Brawl mode
 
-Off by default. The sounds and the dust cloud can be used together or separately.
+Off by default. It starts when you enter combat and keeps going until combat ends. The sounds and the dust cloud can be used together or separately.
 
 | Command | What it does |
 |---|---|
@@ -107,7 +121,7 @@ Off by default. The sounds and the dust cloud can be used together or separately
 | `/hammer dust target` | Pin the cloud to your target's nameplate (default) |
 | `/hammer dust screen` | Show the cloud in the middle of the screen |
 
-Pinning needs enemy nameplates turned on (press V). Without one, the cloud shows mid-screen.
+Pinning needs enemy nameplates turned on (press V). With nameplates off, the cloud shows mid-screen.
 
 ### Troubleshooting
 
@@ -175,10 +189,10 @@ HammerSounds/
   HammerSounds.lua   hit detection, weapon toggles, sound playback, slash commands
   Brawl.lua          brawl mode: layered sounds and the dust cloud
   MuteList.lua       stock weapon hit sound file IDs to mute, per weapon type
-  Sounds/            64 .ogg files + README.txt with credits
+  Sounds/            69 .ogg files + README.txt with credits
   Textures/          dust cloud, fists, boots and stars (.tga)
 tools/make_mutelist.py  regenerates MuteList.lua from the community listfile
-tools/make_brawl_assets.py  draws the textures and synthesizes the br_*.ogg sounds
+tools/make_brawl_assets.py  draws the textures and synthesizes the br_*.ogg and cr_*.ogg sounds
 tools/test_addon.py  runs the addon in a real Lua engine against a mocked WoW API
 package.ps1          builds dist/HammerSounds-<version>.zip for CurseForge
 ```
@@ -193,7 +207,7 @@ This reads the version from `HammerSounds.toc` and writes `dist\HammerSounds-<ve
 
 ## Sound credits
 
-`squeak.ogg`, the `br_*.ogg` sounds and all the textures are original, made for this addon. Every `fs_*.ogg` is a **CC0 (public domain)** sound from [freesound.org](https://freesound.org), trimmed and volume-matched. Attribution isn't required, but each creator is credited in [`HammerSounds/Sounds/README.txt`](HammerSounds/Sounds/README.txt).
+`squeak.ogg`, the `br_*.ogg` and `cr_*.ogg` sounds and all the textures are original, made for this addon. Every `fs_*.ogg` is a **CC0 (public domain)** sound from [freesound.org](https://freesound.org), trimmed and volume-matched. Attribution isn't required, but each creator is credited in [`HammerSounds/Sounds/README.txt`](HammerSounds/Sounds/README.txt).
 
 ## Author
 

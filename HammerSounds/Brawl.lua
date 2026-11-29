@@ -1,8 +1,9 @@
 -- Brawl mode: makes a fight sound and look like a cartoon bar fight.
 --   sounds: an impact on every hit, plus layered chaos that piles up as you
---           keep swinging
+--           keep swinging, and a steady racket for as long as you're in combat
 --   dust:   a rolling dust cloud with fists, boots and stars flying out, pinned
---           to your target's nameplate (or mid-screen when there isn't one)
+--           to your target's nameplate (or mid-screen with nameplates off), for as
+--           long as you're in combat
 -- Both are off until switched on with /hammer brawl on.
 
 local addonName, ns = ...
@@ -41,6 +42,13 @@ local CHAOS = {
     "fs_train_whistle.ogg", "fs_foghorn.ogg",
 }
 
+-- Crits get one of these instead of the normal sound, in every mode.
+local CRITS = {
+    "cr_kaboom.ogg", "cr_haymaker.ogg", "cr_anvildrop.ogg", "cr_superboing.ogg",
+    "cr_gong.ogg", "fs_piano_slam.ogg", "fs_bowling.ogg", "fs_boxing_bell.ogg",
+}
+
+local FIGHT_TICK = 0.2      -- how often the running fight is checked
 local COMBO_WINDOW = 4      -- seconds without a hit before the fight calms down
 local COMBO_FULL = 8        -- hits until it's complete mayhem
 local BED_GAP = 1.4         -- seconds between background scuffles
@@ -75,6 +83,7 @@ end
 
 local NextImpact = NewBag(IMPACTS)
 local NextChaos = NewBag(CHAOS)
+local NextCrit = NewBag(CRITS)
 local combo, lastHit, lastBed, pending = 0, 0, 0, 0
 local generation = 0        -- bumped by Stop() so queued sounds are dropped
 
@@ -91,6 +100,21 @@ local function Queue(file, delay)
         pending = pending - 1
         Play(file)
     end)
+end
+
+-- The background of the fight: carries on whether or not you're landing hits.
+local nextAmbient = 0
+local function AmbientSounds()
+    local now = GetTime()
+    if now < nextAmbient then return end
+    local heat = (now - lastHit > COMBO_WINDOW) and 0 or combo / COMBO_FULL
+    nextAmbient = now + 0.75 - 0.25 * heat + math.random() * 0.45
+    if now - lastBed > BED_GAP then
+        lastBed = now
+        Queue("br_scuffle.ogg", 0.02)
+    end
+    if math.random() < 0.5 then Queue(NextImpact(), math.random() * 0.2) end
+    Queue(NextChaos(), 0.05 + math.random() * 0.3)
 end
 
 local function HitSounds()
@@ -121,6 +145,8 @@ local dust                  -- the frame, built on first use
 local clouds, debris = {}, {}
 local showUntil, nextStep, nextDebris = 0, 0, 0
 local attachedPlate
+local critUntil = 0
+local previewUntil = 0      -- /hammer dust test shows mid-screen without a target
 
 local BACK = { { "fist", 130 }, { "boot", 120 }, { "fist", 130 } }        -- poke out from behind
 local FRONT = { { "star1", 88 }, { "star2", 80 }, { "swirl", 54 } }    -- burst on top
@@ -131,6 +157,14 @@ local function TargetPlate()
     if not ok or not plate then return nil end
     if plate.IsForbidden and plate:IsForbidden() then return nil end
     return plate
+end
+
+-- With enemy nameplates off there's nothing to pin to, so use the screen.
+-- With them on, no plate means the target is out of sight: show nothing.
+local function UseScreen()
+    if ns.db.dustPlace == "screen" or not C_NamePlate then return true end
+    if not (C_CVar and C_CVar.GetCVarBool) then return true end
+    return not C_CVar.GetCVarBool("nameplateShowEnemies")
 end
 
 local function Attach(plate)
@@ -156,10 +190,10 @@ local function HideDust()
     Attach(nil)
 end
 
-local function SpawnDebris(now)
+local function SpawnDebris(now, forceFront)
     for _, d in ipairs(debris) do
         if not d.life then
-            local front = math.random() < 0.45
+            local front = forceFront or math.random() < 0.45
             local kinds = front and FRONT or BACK
             local kind = kinds[math.random(#kinds)]
             d.born, d.life = now, 0.28 + math.random() * 0.2
@@ -182,7 +216,7 @@ local function OnUpdate(_, _)
 
     local left = showUntil - now
     if left <= 0 then HideDust() return end
-    local scale = ns.db.dustSize
+    local scale = ns.db.dustSize * (now < critUntil and 1.2 or 1)
     dust:SetAlpha(left < DUST_FADE and left / DUST_FADE or 1)
 
     if now >= nextStep then
@@ -241,36 +275,120 @@ end
 local function HitDust()
     if not dust then BuildDust() end
     local plate = TargetPlate()
+    if not plate and not UseScreen() and GetTime() > previewUntil then return end
     if not dust:IsShown() or plate ~= attachedPlate then Attach(plate) end
     showUntil = GetTime() + DUST_HOLD
     dust:Show()
+end
+
+-- A crit makes the cloud swell and throws a ring of stars.
+local function CritDust()
+    HitDust()
+    if not dust:IsShown() then return end
+    local now = GetTime()
+    critUntil = now + 0.3
+    for _ = 1, 5 do SpawnDebris(now, true) end
+end
+
+---------------------------------------------------------------------------
+-- the running fight
+---------------------------------------------------------------------------
+
+local fight                 -- ticker while in combat
+
+-- Anything that comes back secret or missing counts as "no".
+local function Yes(fn, ...)
+    if not fn then return false end
+    local ok, v = pcall(fn, ...)
+    if not ok or (issecretvalue and issecretvalue(v)) then return false end
+    return v and true or false
+end
+
+local function EndFight()
+    if not fight then return end
+    fight:Cancel()
+    fight = nil
+    combo = 0
+    -- let the cloud fade instead of vanishing
+    showUntil = math.min(showUntil, GetTime() + DUST_FADE)
+end
+
+local function FightTick()
+    if not (ns.db.enabled and (ns.db.brawl or ns.db.dust)) then EndFight() return end
+    if not ns.WeaponActive() then return end
+    if ns.db.brawl then AmbientSounds() end
+    if ns.db.dust then
+        -- on your target, or mid-screen for the whole fight in screen mode
+        local pinned = UnitExists and Yes(UnitExists, "target")
+            and not Yes(UnitIsDead, "target") and not Yes(UnitIsFriend, "player", "target")
+        if pinned or UseScreen() then HitDust() end
+    end
+end
+
+-- Starts or stops the running fight to match whether you're in combat.
+function Brawl.Check()
+    local want = ns.db.enabled and (ns.db.brawl or ns.db.dust)
+        and Yes(UnitAffectingCombat, "player") and not Yes(UnitIsDeadOrGhost, "player")
+    if not want then EndFight() return end
+    if not fight then
+        fight = C_Timer.NewTicker(FIGHT_TICK, FightTick)
+        FightTick()
+    end
 end
 
 ---------------------------------------------------------------------------
 -- used by HammerSounds.lua
 ---------------------------------------------------------------------------
 
--- Called on every hit. Returns true when brawl mode handled the sound.
-function Brawl.Hit()
-    if ns.db.dust then HitDust() end
+-- Called on every hit. Returns true when brawl mode or a crit handled the sound.
+function Brawl.Hit(crit)
+    Brawl.Check()
+    crit = crit and ns.db.crit
+    if ns.db.dust then
+        if crit then CritDust() else HitDust() end
+    end
+    if crit then
+        if ns.db.brawl then HitSounds() end
+        Play(NextCrit())
+        return true
+    end
     if ns.db.brawl then HitSounds() return true end
     return false
+end
+
+function Brawl.EndFight() EndFight() end
+
+-- Plays one crit sound, with the burst if the cloud is on.
+function Brawl.TestCrit()
+    previewUntil = GetTime() + 1
+    if ns.db.dust then CritDust() end
+    Play(NextCrit())
 end
 
 local ticker
 function Brawl.Stop()
     generation = generation + 1
-    pending, combo = 0, 0
+    pending, combo, previewUntil = 0, 0, 0
     if ticker then ticker:Cancel() ticker = nil end
+    EndFight()
     HideDust()
 end
 
 -- A few seconds of pretend fighting. which = "sounds", "dust" or nil for both.
 function Brawl.Test(which)
     Brawl.Stop()
+    local swings = 0
+    previewUntil = GetTime() + 5
     local function Swing()
-        if which ~= "dust" then HitSounds() end
-        if which ~= "sounds" then HitDust() end
+        swings = swings + 1
+        local crit = swings % 4 == 0 and ns.db.crit
+        if which ~= "dust" then
+            HitSounds()
+            if crit then Play(NextCrit()) end
+        end
+        if which ~= "sounds" then
+            if crit then CritDust() else HitDust() end
+        end
     end
     Swing()
     ticker = C_Timer.NewTicker(0.45, Swing, 9)

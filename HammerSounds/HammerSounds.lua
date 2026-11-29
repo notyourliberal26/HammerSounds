@@ -110,6 +110,7 @@ local DEFAULTS = {
     channel = "SFX",   -- SFX or Master
     debug = false,
     soundSet = "bonk", -- "bonk" = just the bonks, "all" = every sound
+    crit = true,       -- special sounds for critical hits
     brawl = false,     -- cartoon bar fight sounds (Brawl.lua)
     dust = false,      -- dust cloud over your target (Brawl.lua)
     dustSize = 1,      -- 0.3 to 4
@@ -220,13 +221,20 @@ local function CurrentSounds()
     return SOUNDS
 end
 
-local function PlayHammer(force)
+-- Brawl.lua asks whether an equipped weapon type is switched on.
+function ns.WeaponActive() return hasHammer end
+
+local lastCrit = 0
+local function PlayHammer(force, crit)
     local list = CurrentSounds()
     if #list == 0 then return end
     local now = GetTime()
-    if not force and now - lastPlay < MIN_GAP then return end
+    -- a crit landing right after another hit still gets its sound
+    local gapFrom = (crit and db.crit) and lastCrit or lastPlay
+    if not force and now - gapFrom < MIN_GAP then return end
+    if crit then lastCrit = now end
     lastPlay = now
-    if not force and ns.Brawl and ns.Brawl.Hit() then return end
+    if not force and ns.Brawl and ns.Brawl.Hit(crit) then return end
 
     local i = math.random(#list)
     if #list > 1 and i == lastIndex then
@@ -267,8 +275,9 @@ end
 local function OnUnitCombat(unit, action, flagText, amount, schoolMask)
     if unit ~= "target" then return end
     if db.debug then
-        Print(("UNIT_COMBAT %s %s %s"):format(
-            tostring(Readable(action) or "<secret>"),
+        local flag = IsSecret(flagText) and "<secret>" or tostring(flagText)
+        Print(("UNIT_COMBAT %s [%s] %s %s"):format(
+            tostring(Readable(action) or "<secret>"), flag ~= "" and flag or "no flag",
             tostring(Readable(amount) or "<secret>"),
             tostring(Readable(schoolMask) or "<secret>")))
     end
@@ -292,8 +301,9 @@ local function OnUnitCombat(unit, action, flagText, amount, schoolMask)
     if act and act ~= "WOUND" and act ~= "BLOCK" then return Skip("miss/dodge/parry") end
     local school = Readable(schoolMask)
     if school and school ~= 1 and not hasWand then return Skip("not physical damage") end
-    if db.debug then Print("  -> sound played") end
-    PlayHammer()
+    local crit = Readable(flagText) == "CRITICAL"
+    if db.debug then Print("  -> sound played" .. (crit and " (crit)" or "")) end
+    PlayHammer(false, crit)
 end
 
 -- Classic Era path: the combat log tells us exactly whose swing it was.
@@ -301,11 +311,13 @@ local function OnCombatLog()
     if not hasHammer then return end
     local _, subevent, _, sourceGUID = CombatLogGetCurrentEventInfo()
     if sourceGUID ~= UnitGUID("player") then return end
-    if subevent == "SWING_DAMAGE" or subevent == "RANGE_DAMAGE" then
-        PlayHammer()
-    elseif subevent == "SPELL_DAMAGE" then
+    if subevent == "SWING_DAMAGE" then
+        PlayHammer(false, select(18, CombatLogGetCurrentEventInfo()) == true)
+    elseif subevent == "RANGE_DAMAGE" or subevent == "SPELL_DAMAGE" then
         local school = select(14, CombatLogGetCurrentEventInfo())
-        if school == 1 then PlayHammer() end
+        if subevent == "RANGE_DAMAGE" or school == 1 then
+            PlayHammer(false, select(21, CombatLogGetCurrentEventInfo()) == true)
+        end
     end
 end
 
@@ -352,6 +364,8 @@ f:SetScript("OnEvent", function(_, event, ...)
         SafeRegister("PLAYER_ENTER_COMBAT")
         SafeRegister("PLAYER_LEAVE_COMBAT")
         SafeRegister("PLAYER_REGEN_ENABLED")
+        SafeRegister("PLAYER_REGEN_DISABLED")
+        SafeRegister("PLAYER_DEAD")
         if CombatLogOpen() then
             ns.source = "combat log"
             f:RegisterEvent("COMBAT_LOG_EVENT_UNFILTERED")
@@ -374,9 +388,15 @@ f:SetScript("OnEvent", function(_, event, ...)
     if event == "PLAYER_ENTER_COMBAT" then
         autoAttack = true
         if db.debug then Print("auto-attack on") end
-    elseif event == "PLAYER_LEAVE_COMBAT" or event == "PLAYER_REGEN_ENABLED" then
+    elseif event == "PLAYER_LEAVE_COMBAT" then
         if autoAttack and db.debug then Print("auto-attack off") end
         autoAttack = false
+    elseif event == "PLAYER_REGEN_ENABLED" then
+        ns.Brawl.EndFight()
+    elseif event == "PLAYER_REGEN_DISABLED" then
+        ns.Brawl.Check()
+    elseif event == "PLAYER_DEAD" then
+        ns.Brawl.EndFight()
     elseif event == "UNIT_COMBAT" then
         OnUnitCombat(...)
     elseif event == "UNIT_SPELLCAST_SUCCEEDED" then
@@ -386,6 +406,7 @@ f:SetScript("OnEvent", function(_, event, ...)
     else -- PLAYER_ENTERING_WORLD / PLAYER_EQUIPMENT_CHANGED
         UpdateWeapon()
         UpdateMute()
+        ns.Brawl.Check() -- a /reload mid-fight picks the brawl back up
     end
 end)
 
@@ -411,8 +432,8 @@ local function Status()
         hasHammer and "plays sounds" or "no sounds"))
     Print(("hit detection: %s, sounds: %s"):format(ns.source or "?",
         db.brawl and "brawl mode" or (db.soundSet == "bonk" and "bonks only" or "all")))
-    Print(("brawl mode %s, dust cloud %s (size %.1f, on %s)"):format(
-        OnOff(db.brawl), OnOff(db.dust), db.dustSize, db.dustPlace))
+    Print(("brawl mode %s, dust cloud %s (size %.1f, on %s), crit sounds %s"):format(
+        OnOff(db.brawl), OnOff(db.dust), db.dustSize, db.dustPlace, OnOff(db.crit)))
 end
 
 local function ListWeapons()
@@ -456,6 +477,7 @@ local function BrawlCommand(arg)
     else Print("/hammer brawl on | off | test") return end
     db.dust = db.brawl
     ns.Brawl.Stop()
+    ns.Brawl.Check()
     Print("brawl mode " .. OnOff(db.brawl) .. (db.brawl and " (sounds + dust cloud; /hammer dust off for sounds only)" or ""))
     PlateHint()
 end
@@ -474,6 +496,7 @@ local function DustCommand(arg)
     if word == "target" or word == "screen" then
         db.dustPlace = word
         ns.Brawl.Stop()
+        ns.Brawl.Check()
         Print("dust cloud shows " .. (word == "target" and "on your target" or "mid-screen"))
         PlateHint()
         return
@@ -482,8 +505,17 @@ local function DustCommand(arg)
     elseif word == "" then db.dust = not db.dust
     else Print("/hammer dust on | off | test | size <0.3-4> | target | screen") return end
     ns.Brawl.Stop()
+    ns.Brawl.Check()
     Print("dust cloud " .. OnOff(db.dust))
     PlateHint()
+end
+
+local function CritCommand(arg)
+    if arg == "test" then ns.Brawl.TestCrit() return end
+    if arg == "on" or arg == "off" then db.crit = (arg == "on")
+    elseif not arg or arg == "" then db.crit = not db.crit
+    else Print("/hammer crit on | off | test") return end
+    Print("crit sounds " .. OnOff(db.crit))
 end
 
 local function Help()
@@ -496,6 +528,7 @@ local function Help()
     print("   /hammer bonk         bonk sounds only")
     print("   /hammer sounds all   every sound   (/hammer sounds bonk = bonks)")
     print("   /hammer brawl on | off | test   cartoon bar fight: sounds + dust cloud")
+    print("   /hammer crit on | off | test    special sounds for critical hits")
     print("   /hammer dust on | off | test | size <0.3-4> | target | screen")
     print("   /hammer mute         toggle muting the stock weapon hit sounds")
     print("   /hammer channel sfx | master    /hammer debug    /hammer status")
@@ -515,6 +548,7 @@ SlashCmdList["HAMMERSOUNDS"] = function(msg)
         db.enabled = (cmd == "on")
         UpdateMute()
         ns.Brawl.Stop()
+        ns.Brawl.Check()
         Print("now " .. OnOff(db.enabled))
     elseif cmd == "all" then
         if arg == "on" or arg == "off" then
@@ -545,6 +579,8 @@ SlashCmdList["HAMMERSOUNDS"] = function(msg)
         end
     elseif cmd == "brawl" then
         BrawlCommand(arg)
+    elseif cmd == "crit" then
+        CritCommand(arg)
     elseif cmd == "dust" then
         DustCommand(arg)
     elseif cmd == "mute" then
